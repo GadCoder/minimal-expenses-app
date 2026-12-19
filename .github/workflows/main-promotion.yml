@@ -1,0 +1,24 @@
+name: Main promotion
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  source:
+    name: Require development as source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the source branch and repository
+        env:
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          BASE_REPO_ID: ${{ github.event.pull_request.base.repo.id }}
+        run: |
+          if [[ "$HEAD_BRANCH" != development || -z "$HEAD_REPO_ID" || "$HEAD_REPO_ID" != "$BASE_REPO_ID" ]]; then
+            echo "::error::Open the pull request to main from this repository's development branch."
+            exit 1
+          fi
