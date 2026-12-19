@@ -1,0 +1,45 @@
+# Architecture
+
+The MVP includes a web app and an installable Android app built with Expo and React Native. Both use a TypeScript HTTP API backed by PostgreSQL. The web app and API are deployed together on Dokploy under the same origin, with API routes under `/api/v1`. Android is distributed separately and connects to the same API.
+
+## Repository layout
+
+```text
+apps/
+  client/
+    app/                 # Expo routes and navigation
+    src/
+      features/          # Screens and workflows
+      ui/                # Shared components
+      api/               # HTTP client and session handling
+      offline/           # Android SQLite storage and synchronization
+  server/
+    src/
+      config/            # Enabled features
+      modules/           # Business rules and API routes
+    migrations/
+packages/
+  contracts/             # Shared API schemas and types
+```
+
+Create feature folders as their workflows are implemented.
+
+## Server modules
+
+The API runs as a single application. The planned modules cover access, expenses and categories, cards, installments, fixed expenses, monthly summary, cash forecast, and exchange rates. Each module exposes the operations other modules need. Billing and forecasting rules run on the server.
+
+Server configuration enables features and validates their declared dependencies at startup. The API exposes the enabled features so the client can adjust navigation. Disabling a feature disables access to its routes and preserves its stored data.
+
+## Android offline capture
+
+Android keeps pending expenses in SQLite across app restarts and uses the most recently downloaded categories and cards. Pending expenses can be corrected offline. When the app opens with a connection or reconnects while in use, it sends pending expenses to the API.
+
+Android assigns each expense a stable ID before saving it. The API uses that ID to recognize a retried creation request. Android marks an expense as synchronized after the API confirms it. The summary, forecast, and edits or deletions of synchronized expenses require a connection in the MVP.
+
+## Access
+
+The web app and API require authentication for a single owner. The login mechanism and Android credential handling will be specified during implementation. Access through Tailscale remains a deployment option.
+
+## First end-to-end milestone
+
+Sign in, create an expense on Android in airplane mode, close and reopen the app, restore connectivity, and confirm that the expense appears exactly once in the web list even if the upload is retried.
