@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Minimal Expenses",
+    "slug": "minimal-expenses-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.minimalexpenses"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "static"
+    },
+    "scheme": "minimal-expenses",
+    "platforms": [
+      "android",
+      "web"
+    ],
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

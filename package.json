@@ -1,0 +1,17 @@
+{
+  "name": "minimal-expenses-app",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @expenses/server dev",
+    "dev:web": "pnpm --filter @expenses/client web",
+    "dev:android": "pnpm --filter @expenses/client android",
+    "build": "pnpm -r --if-present run build",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down"
+  },
+  "packageManager": "pnpm@12.15.0"
+}
