@@ -31,3 +31,7 @@ export function formatAmount(cents: number): string {
   // The space does not break, so the currency stays with its amount.
   return `S/\u00a0${units}.${digits.slice(-2)}`;
 }
+
+/** The text of an amount field that parses back to the same cents, such as "1248.50". */
+export const amountText = (cents: number): string =>
+  `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`;

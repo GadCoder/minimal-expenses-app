@@ -49,7 +49,7 @@ Password fields include a control to show or hide the password, warn about Caps 
 Show the month, its total, and expenses grouped by date, with amounts aligned to the right. Place Add expense in the header on web and in a fixed footer on Android.
 
 - **Empty:** explain that the month has no expenses and offer Add expense.
-- **Load error:** explain the problem and offer Retry. Android keeps local pending expenses visible.
+- **Load error:** explain the problem and offer Retry. Android keeps local pending expenses visible, says that synchronized ones need a connection, and shows no total for them until they load.
 - **Pending sync (Android):** label the row and let the owner open it to make corrections. Exclude pending expenses from the monthly total and show their count and amount separately.
 - **Rejected by the API (Android):** label the row as not synchronized and let the owner review it.
 
@@ -59,4 +59,4 @@ Open a dialog on web and a full screen on Android. Focus the amount first, follo
 
 - **Validation error:** show the message below the field.
 - **Save error (web):** keep the entered values and retry with the same expense ID.
-- **Offline (Android):** save the expense and confirm that it is stored on the device. Do not present this as an error.
+- **Android:** store the expense on the device and close the form, with or without a connection. The row's pending label confirms that it is stored. Do not present being offline as an error.

@@ -36,7 +36,7 @@ Categories, cards, USD, and editing or deleting expenses are out of scope. Revie
 
 ## 3. Offline capture on Android
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Saving:** Android stores every new expense in SQLite first, with or without a connection, and then sends it. Pending expenses survive app and device restarts.
 - **Synchronization:** send pending expenses when the app opens, returns to the foreground, or reconnects while in use. There is no synchronization while the app is closed. An expense stops being pending only after the API confirms it, and retries reuse its ID.

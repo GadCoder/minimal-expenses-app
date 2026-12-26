@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { ConnectionScreen } from '../src/features/access/ConnectionScreen';
 import { SessionProvider, useSession } from '../src/features/access/SessionProvider';
+import { OfflineProvider } from '../src/offline/OfflineProvider';
 import { Screen } from '../src/ui/Screen';
 import { colors } from '../src/ui/tokens';
 
@@ -18,7 +19,9 @@ export default function RootLayout() {
   return (
     <SessionProvider>
       <StatusBar style="dark" />
-      <RootNavigator />
+      <OfflineProvider>
+        <RootNavigator />
+      </OfflineProvider>
     </SessionProvider>
   );
 }

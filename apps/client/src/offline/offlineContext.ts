@@ -1,0 +1,25 @@
+import type { CreateExpenseRequest, Expense } from '@expenses/contracts';
+import { createContext, use } from 'react';
+
+import type { PendingExpense } from './types';
+
+export type Offline = {
+  /** Null until they are read from the device. */
+  expenses: PendingExpense[] | null;
+  readFailed: boolean;
+  /** Grows each time the device connects again. */
+  reconnections: number;
+  /** Resolve once the expense is written to the device, and send it afterwards. */
+  add: (expense: CreateExpenseRequest) => Promise<void>;
+  correct: (expense: CreateExpenseRequest) => Promise<boolean>;
+  discard: (id: string) => Promise<void>;
+  get: (id: string) => Promise<PendingExpense | null>;
+  count: () => Promise<number>;
+  hold: (id: string) => { waiting: boolean; ready: Promise<void>; release: () => void };
+  subscribeConfirmed: (listener: (expense: Expense) => void) => () => void;
+};
+
+export const OfflineContext = createContext<Offline | null>(null);
+
+/** Null on web, which has no offline support. */
+export const useOffline = () => use(OfflineContext);

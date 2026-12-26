@@ -3,7 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { getMonthExpenses } from '../../api/expenses';
+import { useOffline } from '../../offline/offlineContext';
 import { useSession } from '../access/SessionProvider';
+import { monthOf } from './dates';
+import { withConfirmed } from './monthView';
 
 export type MonthState = {
   /** The last successful response, kept when a refresh fails. */
@@ -50,6 +53,31 @@ export function useMonthExpenses(month: string) {
     });
     return () => subscription.remove();
   }, [month, load]);
+
+  const offline = useOffline();
+  const subscribeConfirmed = offline?.subscribeConfirmed;
+  const reconnections = offline?.reconnections ?? 0;
+
+  // A confirmed expense moves to the synchronized list at once, and its month is loaded again.
+  useEffect(
+    () =>
+      subscribeConfirmed?.((expense) => {
+        const target = monthOf(expense.spentOn);
+        setMonths((all) => {
+          const state = all[target];
+          return state?.data ? { ...all, [target]: { ...state, data: withConfirmed(state.data, expense) } } : all;
+        });
+        if (latest.current.has(target)) void load(target);
+      }),
+    [subscribeConfirmed, load],
+  );
+
+  const seenReconnections = useRef(reconnections);
+  useEffect(() => {
+    if (seenReconnections.current === reconnections) return;
+    seenReconnections.current = reconnections;
+    void load(month);
+  }, [reconnections, month, load]);
 
   return { state: months[month] ?? INITIAL, reload: load };
 }
