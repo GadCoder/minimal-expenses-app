@@ -6,7 +6,7 @@ export const healthRoutes: FastifyPluginAsync<{ database: Pool }> = async (
   app,
   { database },
 ) => {
-  app.get<{ Reply: HealthResponse }>('/health', async (request, reply) => {
+  app.get<{ Reply: HealthResponse }>('/health', { config: { public: true } }, async (request, reply) => {
     try {
       await database.query('SELECT 1');
       return { status: 'ok' };

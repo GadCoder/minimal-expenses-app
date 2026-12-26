@@ -38,7 +38,9 @@ Android assigns each expense a stable ID before saving it. The API uses that ID 
 
 ## Access
 
-The web app and API require authentication for a single owner. The login mechanism and Android credential handling will be specified during implementation. Access through Tailscale remains a deployment option.
+The web app and API require authentication for a single owner, who signs in with one password. The server is configured with its scrypt hash. Sessions are stored in PostgreSQL, last 90 days, renew with use, and can be revoked. Changing the password hash invalidates them all. Only a hash of each session token is stored.
+
+The web app receives the token in an `HttpOnly`, `SameSite=Strict` cookie. Android keeps it in secure device storage and sends it as a bearer token. A global server hook requires a session on every route, except those that declare themselves public (sign-in and health). Access through Tailscale remains a deployment option.
 
 ## First end-to-end milestone
 
