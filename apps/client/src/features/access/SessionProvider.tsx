@@ -12,6 +12,8 @@ type SessionContextValue = {
   retry: () => void;
   signIn: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Runs a request with the current session's token, and ends that session if the API rejects it. */
+  authorized: <T>(request: (token?: string) => Promise<T>) => Promise<T>;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -24,6 +26,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const token = useRef<string | undefined>(undefined);
   // Changes with every new or ended session, so late responses from older ones are ignored.
   const generation = useRef(0);
+
+  // For a session the API no longer accepts.
+  const endSession = useCallback(async () => {
+    generation.current += 1;
+    token.current = undefined;
+    await deleteToken().catch(() => {});
+    setStatus('signedOut');
+  }, []);
 
   const restore = useCallback(async () => {
     const current = ++generation.current;
@@ -55,12 +65,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       // Only the API can end the session. Network and server failures keep it.
       if (!isCurrent() || !isUnauthorized(error)) return;
-      generation.current += 1;
-      token.current = undefined;
-      await deleteToken().catch(() => {});
-      setStatus('signedOut');
+      await endSession();
     }
-  }, []);
+  }, [endSession]);
 
   useEffect(() => {
     void restore();
@@ -90,7 +97,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
   }, []);
 
-  return <SessionContext value={{ status, retry: restore, signIn, signOut }}>{children}</SessionContext>;
+  const authorized = useCallback(
+    async <T,>(request: (token?: string) => Promise<T>): Promise<T> => {
+      const current = generation.current;
+      try {
+        return await request(token.current);
+      } catch (error) {
+        // A late response from an older session must not end a newer one.
+        if (isUnauthorized(error) && current === generation.current) await endSession();
+        throw error;
+      }
+    },
+    [endSession],
+  );
+
+  return (
+    <SessionContext value={{ status, retry: restore, signIn, signOut, authorized }}>{children}</SessionContext>
+  );
 }
 
 export function useSession(): SessionContextValue {

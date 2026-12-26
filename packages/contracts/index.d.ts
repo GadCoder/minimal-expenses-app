@@ -21,3 +21,26 @@ export type SignInResponse = SessionResponse & {
 export type ErrorResponse = {
   message: string;
 };
+
+export type CreateExpenseRequest = {
+  /** A UUID chosen by the client, so a repeated request creates one expense. */
+  id: string;
+  amountCents: number;
+  description: string;
+  /** A calendar day as YYYY-MM-DD. */
+  spentOn: string;
+};
+
+export type Expense = CreateExpenseRequest & {
+  currency: 'PEN';
+  paymentMethod: 'cash';
+  createdAt: string;
+};
+
+export type MonthExpensesResponse = {
+  /** YYYY-MM. */
+  month: string;
+  totalCents: number;
+  /** Newest day first, and newest creation first within a day. */
+  expenses: Expense[];
+};

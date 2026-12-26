@@ -7,6 +7,8 @@ import type { AppConfig } from './config.js';
 import { requireSession } from './modules/access/guard.js';
 import { accessRoutes } from './modules/access/routes.js';
 import { createSessionStore } from './modules/access/sessions.js';
+import { expenseRoutes } from './modules/expenses/routes.js';
+import { createExpenseStore } from './modules/expenses/store.js';
 import { healthRoutes } from './modules/health/routes.js';
 
 type AppOptions = {
@@ -39,6 +41,8 @@ export async function buildApp({ database, config, logger = false }: AppOptions)
 
   await app.register(healthRoutes, { database, prefix: '/api/v1' });
   await app.register(accessRoutes, { sessions, ownerPasswordHash, cookieSecure, prefix: '/api/v1' });
+
+  await app.register(expenseRoutes, { expenses: createExpenseStore(database), prefix: '/api/v1' });
 
   return app;
 }
