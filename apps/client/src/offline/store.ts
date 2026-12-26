@@ -95,10 +95,24 @@ export async function openPendingStore(database: Database) {
       return changes > 0;
     },
 
+    /**
+     * Changes a rejected expense without making it pending, so it is not sent. False if there
+     * is no such expense.
+     */
+    async revise({ id, amountCents, description, spentOn }: CreateExpenseRequest): Promise<boolean> {
+      const { changes } = await database.run(
+        `UPDATE pending_expenses SET amount_cents = ?, description = ?, spent_on = ?
+         WHERE id = ? AND status = 'rejected'`,
+        [amountCents, description, spentOn, id],
+      );
+      return changes > 0;
+    },
+
     async discard(id: string): Promise<void> {
       await database.run('DELETE FROM pending_expenses WHERE id = ?', [id]);
     },
 
+    /** Removes the expense once the API has this data, or has deleted it. */
     async confirm(sent: CreateExpenseRequest): Promise<void> {
       await database.run(`DELETE FROM pending_expenses WHERE ${SENT}`, sentParams(sent));
     },

@@ -1,29 +1,34 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import type { Ref } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, type ViewInstance } from 'react-native';
 
 import { colors, controlHeight, fonts, fontSizes, radius, spacing } from './tokens';
 
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'destructive';
   busy?: boolean;
+  /** Cannot be pressed, for example while another action runs. */
+  disabled?: boolean;
+  ref?: Ref<ViewInstance>;
 };
 
-export function Button({ label, onPress, variant = 'primary', busy = false }: ButtonProps) {
-  const color = variant === 'primary' ? colors.onAccent : colors.text;
+export function Button({ label, onPress, variant = 'primary', busy = false, disabled = busy, ref }: ButtonProps) {
+  const color = variant === 'secondary' ? colors.text : colors.onAccent;
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
-      accessibilityState={{ busy, disabled: busy }}
+      accessibilityState={{ busy, disabled }}
       aria-busy={busy}
-      disabled={busy}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         styles[variant],
         pressed && styles[`${variant}Pressed`],
-        busy && styles.busy,
+        disabled && styles.disabled,
       ]}
     >
       {busy ? <ActivityIndicator color={color} /> : null}
@@ -47,6 +52,8 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: colors.background, borderColor: colors.border },
   primaryPressed: { backgroundColor: colors.accentPressed, borderColor: colors.accentPressed },
   secondaryPressed: { backgroundColor: colors.surfaceMuted },
-  busy: { opacity: 0.7 },
+  destructive: { backgroundColor: colors.error, borderColor: colors.error },
+  destructivePressed: { opacity: 0.85 },
+  disabled: { opacity: 0.7 },
   label: { fontFamily: fonts.semibold, fontSize: fontSizes.body },
 });

@@ -6,7 +6,8 @@ import { getMonthExpenses } from '../../api/expenses';
 import { useOffline } from '../../offline/offlineContext';
 import { useSession } from '../access/SessionProvider';
 import { monthOf } from './dates';
-import { withConfirmed } from './monthView';
+import { savedCopies, withConfirmed } from './monthView';
+import { createRequestTracker } from './requestTracker';
 
 export type MonthState = {
   /** The last successful response, kept when a refresh fails. */
@@ -17,20 +18,22 @@ export type MonthState = {
 
 const INITIAL: MonthState = { failed: false, loading: true };
 
-/** Loads the shown month, and reloads it when the app returns to view. */
-export function useMonthExpenses(month: string) {
+/**
+ * Loads the shown month, and reloads it when the app returns to view. `keepCopies` leaves local
+ * copies alone while one is being reviewed.
+ */
+export function useMonthExpenses(month: string, keepCopies = false) {
   const { authorized } = useSession();
   // Each month has its own state, so a late response cannot replace another month.
   const [months, setMonths] = useState<Partial<Record<string, MonthState>>>({});
-  // The latest request per month. Older responses for the same month are ignored.
-  const latest = useRef(new Map<string, number>());
+  // Older responses for a month, or from before a change, are ignored.
+  const [requests] = useState(createRequestTracker);
 
   const load = useCallback(
     async (target: string) => {
-      const request = (latest.current.get(target) ?? 0) + 1;
-      latest.current.set(target, request);
+      const isLatest = requests.start(target);
       const update = (change: Partial<MonthState>) => {
-        if (latest.current.get(target) !== request) return;
+        if (!isLatest()) return;
         setMonths((all) => ({ ...all, [target]: { ...(all[target] ?? INITIAL), ...change } }));
       };
 
@@ -42,7 +45,19 @@ export function useMonthExpenses(month: string) {
         update({ failed: true, loading: false });
       }
     },
-    [authorized],
+    [authorized, requests],
+  );
+
+  /**
+   * Called after expenses may have changed, before loading again. Drops what was loaded and the
+   * responses still on their way. `keep` names a month whose data stays until it is replaced.
+   */
+  const forget = useCallback(
+    (keep?: string) => {
+      requests.outdateAll();
+      setMonths((all) => (keep && all[keep] ? { [keep]: all[keep] } : {}));
+    },
+    [requests],
   );
 
   useEffect(() => {
@@ -67,9 +82,19 @@ export function useMonthExpenses(month: string) {
           const state = all[target];
           return state?.data ? { ...all, [target]: { ...state, data: withConfirmed(state.data, expense) } } : all;
         });
-        if (latest.current.has(target)) void load(target);
+        if (requests.has(target)) void load(target);
       }),
-    [subscribeConfirmed, load],
+    [subscribeConfirmed, load, requests],
+  );
+
+  const subscribeDeleted = offline?.subscribeDeleted;
+  useEffect(
+    () =>
+      subscribeDeleted?.(() => {
+        forget(month);
+        void load(month);
+      }),
+    [subscribeDeleted, forget, load, month],
   );
 
   const seenReconnections = useRef(reconnections);
@@ -79,5 +104,15 @@ export function useMonthExpenses(month: string) {
     void load(month);
   }, [reconnections, month, load]);
 
-  return { state: months[month] ?? INITIAL, reload: load };
+  const state = months[month] ?? INITIAL;
+
+  // Removes local copies that the list shows are already saved.
+  const local = offline?.expenses;
+  const remove = offline?.remove;
+  useEffect(() => {
+    if (keepCopies || !state.data || !local) return;
+    for (const copy of savedCopies(state.data, local)) void remove?.(copy).catch(() => {});
+  }, [keepCopies, state.data, local]);
+
+  return { state, reload: load, forget };
 }

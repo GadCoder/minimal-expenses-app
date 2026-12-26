@@ -51,7 +51,7 @@ The web app does not change and still requires a connection.
 
 ## 4. Edit and delete expenses
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Editing:** open any expense from the list, on web or Android, in the same form used to add one. The amount, description, and date can change, and a new date can move the expense to another month.
 - **Deleting:** delete from the same screen after a confirmation. There is no trash or undo.

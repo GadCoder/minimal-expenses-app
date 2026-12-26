@@ -30,6 +30,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [readFailed, setReadFailed] = useState(false);
   const [reconnections, setReconnections] = useState(0);
   const listeners = useRef(new Set<(expense: Expense) => void>());
+  const deletedListeners = useRef(new Set<() => void>());
   const reads = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -49,6 +50,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       store: openStore,
       onChange: () => void refresh(),
       onConfirmed: (expense) => listeners.current.forEach((listener) => listener(expense)),
+      onDeleted: () => deletedListeners.current.forEach((listener) => listener()),
     }),
   );
 
@@ -106,6 +108,13 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const subscribeDeleted = useCallback((listener: () => void) => {
+    deletedListeners.current.add(listener);
+    return () => {
+      deletedListeners.current.delete(listener);
+    };
+  }, []);
+
   return (
     <OfflineContext
       value={{
@@ -115,11 +124,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         add: (expense: CreateExpenseRequest) =>
           write((store) => store.add({ ...expense, createdAt: new Date().toISOString() })),
         correct: (expense) => write((store) => store.correct(expense)),
+        revise: (expense) => write((store) => store.revise(expense)),
         discard: (id) => write((store) => store.discard(id)),
+        remove: (expense) => write((store) => store.confirm(expense)),
         get: async (id) => (await openStore()).get(id),
         count: async () => (await (await openStore()).list()).length,
         hold: runner.hold,
         subscribeConfirmed,
+        subscribeDeleted,
       }}
     >
       {children}

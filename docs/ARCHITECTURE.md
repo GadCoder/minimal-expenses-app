@@ -34,7 +34,11 @@ Server configuration enables features and validates their declared dependencies 
 
 Android keeps pending expenses in SQLite across app restarts and uses the most recently downloaded categories and cards. Pending expenses can be corrected offline. When the app opens with a connection or reconnects while in use, it sends pending expenses to the API.
 
-Android assigns each expense a stable ID before saving it. The API uses that ID to recognize a retried creation request. A single runner sends the oldest expense first and removes the local copy only after the API confirms it. An expense the API refuses stays on the device until the owner corrects or discards it, and one being edited is not sent. The summary, forecast, and edits or deletions of synchronized expenses require a connection in the MVP.
+Android assigns each expense a stable ID before saving it. The API uses that ID to recognize a retried creation request. A single runner sends the oldest expense first and removes the local copy only after the API confirms it, or answers that the expense was deleted. An expense the API refuses stays on the device until the owner corrects or discards it, and one being edited is not sent. The summary, forecast, and edits or deletions of synchronized expenses require a connection in the MVP.
+
+## Editing and deleting
+
+An update replaces the amount, description, and date of an expense, and the last write wins. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
 
 ## Access
 

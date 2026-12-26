@@ -82,3 +82,13 @@ test('a correction makes a rejected expense pending with the same ID', async () 
   await store.discard(expense.id);
   assert.deepEqual(await store.list(), []);
 });
+
+test('revises only rejected expenses', async () => {
+  const store = await openPendingStore(nodeDatabase());
+  await store.add(expense);
+  assert.equal(await store.revise({ ...expense, amountCents: 1 }), false);
+  assert.equal((await store.get(expense.id))!.amountCents, 1800);
+  await store.reject(expense, 'conflict');
+  assert.equal(await store.revise({ ...expense, amountCents: 1 }), true);
+  assert.deepEqual(await store.list(), [{ ...expense, amountCents: 1, status: 'rejected', rejection: 'conflict' }]);
+});

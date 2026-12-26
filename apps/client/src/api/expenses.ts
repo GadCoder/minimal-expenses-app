@@ -1,4 +1,4 @@
-import type { CreateExpenseRequest, Expense, MonthExpensesResponse } from '@expenses/contracts';
+import type { CreateExpenseRequest, Expense, MonthExpensesResponse, UpdateExpenseRequest } from '@expenses/contracts';
 
 import { ApiError, apiRequest } from './client';
 
@@ -12,4 +12,19 @@ export async function createExpense(body: CreateExpenseRequest, token?: string):
   const response = (await apiRequest('/expenses', { method: 'POST', body, token })) as Partial<Expense>;
   if (response?.id !== body.id.toLowerCase()) throw new ApiError(null);
   return response as Expense;
+}
+
+export async function updateExpense(id: string, body: UpdateExpenseRequest, token?: string): Promise<Expense> {
+  const { amountCents, description, spentOn } = body;
+  const response = (await apiRequest(`/expenses/${id}`, {
+    method: 'PUT',
+    body: { amountCents, description, spentOn },
+    token,
+  })) as Partial<Expense>;
+  if (response?.id !== id.toLowerCase()) throw new ApiError(null);
+  return response as Expense;
+}
+
+export async function deleteExpense(id: string, token?: string): Promise<void> {
+  await apiRequest(`/expenses/${id}`, { method: 'DELETE', token });
 }

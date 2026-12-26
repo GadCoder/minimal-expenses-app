@@ -1,4 +1,4 @@
-import type { CreateExpenseRequest } from '@expenses/contracts';
+import type { UpdateExpenseRequest } from '@expenses/contracts';
 import { type ReactNode, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 
@@ -13,11 +13,11 @@ const MAX_DESCRIPTION_LENGTH = 200;
 
 type Errors = { amount?: string; description?: string; date?: string };
 
-export type ExpenseValues = Omit<CreateExpenseRequest, 'id'>;
+export type ExpenseValues = UpdateExpenseRequest;
 
 type ExpenseFormProps = {
   title: string;
-  /** The expense being corrected. Without it, the form starts empty and dated today. */
+  /** The expense being edited or corrected. Without it, the form starts empty and dated today. */
   initial?: ExpenseValues;
   busy: boolean;
   onClose: () => void;

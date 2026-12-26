@@ -53,11 +53,13 @@ async function setup(...numbers: number[]) {
   const store = await openPendingStore(nodeDatabase());
   for (const number of numbers) await store.add(expense(number));
   const confirmed: string[] = [];
+  const deleted = { count: 0 };
   const timers: { ms: number; callback: () => void; cancelled: boolean }[] = [];
   const runner = createSyncRunner({
     store: async () => store,
     onChange: () => {},
     onConfirmed: ({ id }) => confirmed.push(id),
+    onDeleted: () => deleted.count++,
     schedule: (callback, ms) => {
       const timer = { ms, callback, cancelled: false };
       timers.push(timer);
@@ -65,13 +67,14 @@ async function setup(...numbers: number[]) {
     },
   });
   const left = async () => (await store.list()).map(({ id, status, rejection }) => [id, status, rejection]);
-  return { store, runner, confirmed, timers, left };
+  return { store, runner, confirmed, deleted, timers, left };
 }
 
 test('classifies results', () => {
   assert.deepEqual(classifyFailure(failure(400)), { type: 'rejected', reason: 'invalid' });
   assert.deepEqual(classifyFailure(failure(409)), { type: 'rejected', reason: 'conflict' });
   assert.deepEqual(classifyFailure(failure(401)), { type: 'unauthorized' });
+  assert.deepEqual(classifyFailure(failure(410)), { type: 'deleted' });
   for (const error of [failure(null), failure(500), failure(503), new Error('timeout'), undefined]) {
     assert.equal(classifyFailure(error).type, 'retry');
   }
@@ -268,7 +271,7 @@ test('a run interrupted by closing the app resumes on the next start', async () 
   const store = await openPendingStore(database);
   await store.add(expense(1));
   const api = fakeApi();
-  const options = { store: async () => store, onChange: () => {}, onConfirmed: () => {}, schedule: () => () => {} };
+  const options = { store: async () => store, onChange: () => {}, onConfirmed: () => {}, onDeleted: () => {}, schedule: () => () => {} };
 
   // The request reaches the API, but the app is closed before the answer, while editing too.
   const before = createSyncRunner(options);
@@ -307,5 +310,67 @@ test('ending the session stops the run, and a new one waits its turn', async () 
 
   assert.equal(oldRequests, 1);
   assert.deepEqual(api.requests, [expense(1).id, expense(2).id]);
+  assert.deepEqual(await left(), []);
+});
+
+test('an expense deleted elsewhere leaves the device, and the others are still sent', async () => {
+  const { runner, confirmed, deleted, timers, left } = await setup(1, 2);
+  const api = fakeApi();
+  await runner.start(async (sent) => {
+    if (sent.id === expense(1).id) throw failure(410);
+    return api.send(sent);
+  });
+  assert.deepEqual(await left(), []);
+  assert.deepEqual(confirmed, [expense(2).id]);
+  assert.equal(deleted.count, 1);
+  assert.equal(timers.length, 0);
+});
+
+test('a deletion answer never removes a newer correction, which is removed by its own', async () => {
+  const { store, runner, deleted } = await setup(1);
+  const sent: number[] = [];
+  await runner.start(async (value) => {
+    sent.push(value.amountCents);
+    // Bypasses the edit lock, as a second line of defense.
+    if (sent.length === 1) await store.correct({ ...expense(1), amountCents: 777 });
+    else assert.equal((await store.get(value.id))!.amountCents, 777);
+    throw failure(410);
+  });
+  assert.deepEqual(sent, [100]);
+  await runner.trigger();
+  assert.deepEqual(sent, [100, 777]);
+  assert.deepEqual(await store.list(), []);
+  assert.equal(deleted.count, 2);
+});
+
+test('an expense being edited is not sent even if it was deleted', async () => {
+  const { runner, left } = await setup(1);
+  const hold = runner.hold(expense(1).id);
+  await runner.start(async () => {
+    throw failure(410);
+  });
+  assert.equal((await left()).length, 1);
+  hold.release();
+  await runner.trigger();
+  assert.deepEqual(await left(), []);
+});
+
+test('a conflict is resolved by revising the copy, replacing the saved one, and removing the copy', async () => {
+  const { store, runner, left } = await setup(1);
+  const api = fakeApi();
+  api.rows.set(expense(1).id, saved({ ...expense(1), amountCents: 50, status: 'pending', rejection: null }));
+  await runner.start(api.send);
+  assert.deepEqual(await left(), [[expense(1).id, 'rejected', 'conflict']]);
+
+  const correction = { ...expense(1), amountCents: 900 };
+  assert.equal(await store.revise(correction), true);
+  // Still rejected, so a failed or interrupted replacement is not sent on its own.
+  const requests = api.requests.length;
+  await runner.trigger();
+  assert.equal(api.requests.length, requests);
+  assert.deepEqual(await left(), [[expense(1).id, 'rejected', 'conflict']]);
+  assert.equal((await store.get(expense(1).id))!.amountCents, 900);
+
+  await store.confirm(correction);
   assert.deepEqual(await left(), []);
 });

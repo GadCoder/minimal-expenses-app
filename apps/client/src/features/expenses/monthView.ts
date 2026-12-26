@@ -4,6 +4,7 @@ import type { Expense, MonthExpensesResponse } from '@expenses/contracts';
 
 import type { PendingExpense } from '../../offline/types';
 import { monthOf } from './dates';
+import { isUnchanged } from './failures';
 
 export type MonthRow = {
   key: string;
@@ -61,4 +62,14 @@ export function monthView(
 export function withConfirmed(data: MonthExpensesResponse, expense: Expense): MonthExpensesResponse {
   if (monthOf(expense.spentOn) !== data.month || data.expenses.some(({ id }) => id === expense.id)) return data;
   return { ...data, totalCents: data.totalCents + expense.amountCents, expenses: [...data.expenses, expense] };
+}
+
+/**
+ * The local copies the API already holds exactly, so nothing is left to send or review. This
+ * happens when a correction was saved but its copy could not be removed.
+ */
+export function savedCopies(data: MonthExpensesResponse, local: readonly PendingExpense[]): PendingExpense[] {
+  return local.filter((copy) =>
+    data.expenses.some((expense) => expense.id === copy.id && isUnchanged(expense, copy)),
+  );
 }
