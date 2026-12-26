@@ -11,6 +11,9 @@ export const colors = {
   accent: '#1D4ED8',
   accentPressed: '#1E40AF',
   onAccent: '#FFFFFF',
+  accentSoft: '#E8EDFB',
+  warning: '#854D0E',
+  warningSoft: '#FDF3D7',
   error: '#B42318',
   errorSoft: '#FDECEA',
 };

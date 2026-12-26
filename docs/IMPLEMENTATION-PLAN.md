@@ -36,6 +36,15 @@ Categories, cards, USD, and editing or deleting expenses are out of scope. Revie
 
 ## 3. Offline capture on Android
 
-Save pending expenses in SQLite and let the owner correct them before they synchronize. Upload pending expenses when the app opens with a connection or reconnects while in use.
+Implemented. Approved plan:
 
-**Done when** an expense created in airplane mode survives an app restart, syncs after reconnection, and appears exactly once in the web list even if the upload is retried.
+- **Saving:** Android stores every new expense in SQLite first, with or without a connection, and then sends it. Pending expenses survive app and device restarts.
+- **Synchronization:** send pending expenses when the app opens, returns to the foreground, or reconnects while in use. There is no synchronization while the app is closed. An expense stops being pending only after the API confirms it, and retries reuse its ID.
+- **Pending expenses:** show them on their day with a label, exclude them from the monthly total, and show their count and amount separately. The owner can correct or discard them.
+- **Rejected expenses:** label them for review and let the owner correct or discard them.
+- **No connection:** show pending expenses and a notice. Synchronized expenses still require a connection.
+- **Sessions:** pending expenses remain when the session expires or the owner signs out, and are sent after the next sign-in. Signing out with pending expenses asks for confirmation first.
+
+The web app does not change and still requires a connection.
+
+**Done when** an expense created in airplane mode survives an app restart, can be corrected, syncs after reconnection, and appears exactly once in the web list even if the upload is retried.
