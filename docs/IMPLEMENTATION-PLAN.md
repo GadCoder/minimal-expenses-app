@@ -8,7 +8,7 @@ Approved. See [Design](DESIGN.md). Apply it to the login screen and the first ex
 
 ## 1. Owner access
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Account:** use one password with no username, registration, or email recovery. A local command generates the password hash, which is configured as a server environment variable. Replace the hash to change the password.
 - **Sessions:** store revocable sessions in PostgreSQL. They last 90 days and renew with use. Changing the password invalidates all sessions. The web app uses an `HttpOnly` cookie, and Android keeps its token in secure device storage.
@@ -22,9 +22,17 @@ This milestone adds the first PostgreSQL migration, for sessions.
 
 ## 2. Basic online expenses
 
-Add an expenses migration and API operations to create and list expenses. Show recorded expenses in the web app. Start with a cash expense in PEN and use a client-generated ID that stays the same when the request is retried.
+Approved plan:
 
-**Done when** an expense can be created online and viewed in the web list, and retrying its creation produces one record.
+- **Scope:** add cash expenses in PEN with an amount, description, and date from web and Android. Show a month's expenses grouped by day with the total, and let the owner move between months.
+- **Screens:** replace the placeholder with the monthly expenses screen, including loading, empty, and error states. Add expense opens as a dialog on web and a full screen on Android. The cat mascot appears in the empty state, and sign-out moves to a discreet menu.
+- **Idempotent creation:** the client creates the expense ID when the form opens and keeps it across retries. The API returns the stored expense when the same request is repeated and rejects a reused ID with different data.
+- **Amounts and dates:** store amounts as integer cents. An expense date is a calendar day without a time or time zone.
+- **No connection:** explain the problem and keep the entered values. Offline storage belongs to the next milestone.
+
+Categories, cards, USD, and editing or deleting expenses are out of scope. Review editing and deleting after offline capture.
+
+**Done when** an expense created on Android appears in the web list, and retrying its creation produces one record.
 
 ## 3. Offline capture on Android
 
