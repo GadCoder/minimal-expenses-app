@@ -1,0 +1,50 @@
+# MVP implementation plan
+
+Working document. Review each milestone's implementation plan before starting it, then update this document as decisions are made.
+
+## First review: design system
+
+Approved. See [Design](DESIGN.md). Apply it to the login screen and the first expense workflow.
+
+## 1. Owner access
+
+Implemented. Approved plan:
+
+- **Account:** use one password with no username, registration, or email recovery. A local command generates the password hash, which is configured as a server environment variable. Replace the hash to change the password.
+- **Sessions:** store revocable sessions in PostgreSQL. They last 90 days and renew with use. Changing the password invalidates all sessions. The web app uses an `HttpOnly` cookie, and Android keeps its token in secure device storage.
+- **API:** require a session for every route except sign-in and health. Limit sign-in attempts.
+- **Screens:** add a password login with incorrect-password and connection-error states, followed by a placeholder expenses screen with a sign-out action.
+- **Android offline:** require a connection for the first sign-in. Later, open the app offline with the saved session. If the session expires, ask the owner to sign in again before synchronizing. Session expiry must not delete pending expenses once offline capture exists.
+
+This milestone adds the first PostgreSQL migration, for sessions.
+
+**Done when** the owner can sign in and out on both platforms, Android reopens in airplane mode with an active session, and unauthenticated requests to protected routes are rejected.
+
+## 2. Basic online expenses
+
+Implemented. Approved plan:
+
+- **Scope:** add cash expenses in PEN with an amount, description, and date from web and Android. Show a month's expenses grouped by day with the total, and let the owner move between months.
+- **Screens:** replace the placeholder with the monthly expenses screen, including loading, empty, and error states. Add expense opens as a dialog on web and a full screen on Android. The cat mascot appears in the empty state, and sign-out moves to a discreet menu.
+- **Idempotent creation:** the client creates the expense ID when the form opens and keeps it across retries. The API returns the stored expense when the same request is repeated and rejects a reused ID with different data.
+- **Amounts and dates:** store amounts as integer cents. An expense date is a calendar day without a time or time zone.
+- **No connection:** explain the problem and keep the entered values. Offline storage belongs to the next milestone.
+
+Categories, cards, USD, and editing or deleting expenses are out of scope. Review editing and deleting after offline capture.
+
+**Done when** an expense created on Android appears in the web list, and retrying its creation produces one record.
+
+## 3. Offline capture on Android
+
+Implemented. Approved plan:
+
+- **Saving:** Android stores every new expense in SQLite first, with or without a connection, and then sends it. Pending expenses survive app and device restarts.
+- **Synchronization:** send pending expenses when the app opens, returns to the foreground, or reconnects while in use. There is no synchronization while the app is closed. An expense stops being pending only after the API confirms it, and retries reuse its ID.
+- **Pending expenses:** show them on their day with a label, exclude them from the monthly total, and show their count and amount separately. The owner can correct or discard them.
+- **Rejected expenses:** label them for review and let the owner correct or discard them.
+- **No connection:** show pending expenses and a notice. Synchronized expenses still require a connection.
+- **Sessions:** pending expenses remain when the session expires or the owner signs out, and are sent after the next sign-in. Signing out with pending expenses asks for confirmation first.
+
+The web app does not change and still requires a connection.
+
+**Done when** an expense created in airplane mode survives an app restart, can be corrected, syncs after reconnection, and appears exactly once in the web list even if the upload is retried.

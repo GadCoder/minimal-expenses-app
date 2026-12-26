@@ -1,0 +1,46 @@
+export type HealthResponse =
+  | { status: 'ok' }
+  | { status: 'unavailable' };
+
+export type SessionClient = 'web' | 'android';
+
+export type SignInRequest = {
+  password: string;
+  client: SessionClient;
+};
+
+export type SessionResponse = {
+  expiresAt: string;
+};
+
+export type SignInResponse = SessionResponse & {
+  /** Only sent to Android. The web app receives the token in an HttpOnly cookie. */
+  token?: string;
+};
+
+export type ErrorResponse = {
+  message: string;
+};
+
+export type CreateExpenseRequest = {
+  /** A UUID chosen by the client, so a repeated request creates one expense. */
+  id: string;
+  amountCents: number;
+  description: string;
+  /** A calendar day as YYYY-MM-DD. */
+  spentOn: string;
+};
+
+export type Expense = CreateExpenseRequest & {
+  currency: 'PEN';
+  paymentMethod: 'cash';
+  createdAt: string;
+};
+
+export type MonthExpensesResponse = {
+  /** YYYY-MM. */
+  month: string;
+  totalCents: number;
+  /** Newest day first, and newest creation first within a day. */
+  expenses: Expense[];
+};
