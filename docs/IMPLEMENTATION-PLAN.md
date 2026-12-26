@@ -22,7 +22,7 @@ This milestone adds the first PostgreSQL migration, for sessions.
 
 ## 2. Basic online expenses
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Scope:** add cash expenses in PEN with an amount, description, and date from web and Android. Show a month's expenses grouped by day with the total, and let the owner move between months.
 - **Screens:** replace the placeholder with the monthly expenses screen, including loading, empty, and error states. Add expense opens as a dialog on web and a full screen on Android. The cat mascot appears in the empty state, and sign-out moves to a discreet menu.

@@ -1,9 +1,11 @@
-import { type ReactNode, useState } from 'react';
-import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { type ReactNode, type Ref, useState } from 'react';
+import { type StyleProp, StyleSheet, Text, TextInput, type TextInputInstance, type TextInputProps, type TextStyle, View } from 'react-native';
 
 import { colors, controlHeight, fonts, radius, spacing, textStyles } from './tokens';
 
-type TextFieldProps = TextInputProps & {
+type TextFieldProps = Omit<TextInputProps, 'style'> & {
+  ref?: Ref<TextInputInstance>;
+  inputStyle?: StyleProp<TextStyle>;
   label: string;
   error?: string;
   hint?: string;
@@ -11,7 +13,7 @@ type TextFieldProps = TextInputProps & {
   trailing?: ReactNode;
 };
 
-export function TextField({ label, error, hint, trailing, onFocus, onBlur, ...input }: TextFieldProps) {
+export function TextField({ label, error, hint, trailing, inputStyle, onFocus, onBlur, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const message = error ?? hint;
 
@@ -35,7 +37,7 @@ export function TextField({ label, error, hint, trailing, onFocus, onBlur, ...in
             setFocused(false);
             onBlur?.(event);
           }}
-          style={[textStyles.body, styles.input]}
+          style={[textStyles.body, styles.input, inputStyle]}
         />
         {trailing}
       </View>
