@@ -30,7 +30,7 @@ Implemented. Approved plan:
 - **Amounts and dates:** store amounts as integer cents. An expense date is a calendar day without a time or time zone.
 - **No connection:** explain the problem and keep the entered values. Offline storage belongs to the next milestone.
 
-Categories, cards, USD, and editing or deleting expenses are out of scope. Review editing and deleting after offline capture.
+Categories, cards, USD, and editing or deleting expenses are out of scope. See milestone 4 for editing and deleting.
 
 **Done when** an expense created on Android appears in the web list, and retrying its creation produces one record.
 
@@ -48,3 +48,16 @@ Implemented. Approved plan:
 The web app does not change and still requires a connection.
 
 **Done when** an expense created in airplane mode survives an app restart, can be corrected, syncs after reconnection, and appears exactly once in the web list even if the upload is retried.
+
+## 4. Edit and delete expenses
+
+Approved plan:
+
+- **Editing:** open any expense from the list, on web or Android, in the same form used to add one. The amount, description, and date can change, and a new date can move the expense to another month.
+- **Deleting:** delete from the same screen after a confirmation. There is no trash or undo.
+- **Connection:** synchronized expenses require a connection to edit or delete. A failure keeps the entered values. Pending expenses on Android are still corrected and discarded offline.
+- **Concurrent edits:** the last change wins.
+- **Deleted IDs:** the API remembers them, so a late retry of the original creation cannot bring an expense back.
+- **Conflicts:** when an earlier version of a pending expense was already saved, the owner can replace it with the local correction or discard the local copy.
+
+**Done when** an expense edited on Android shows the change on the web, moving it between months updates both totals, and a deleted expense stays deleted after its creation is retried.
