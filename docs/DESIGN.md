@@ -13,6 +13,7 @@ Visual direction for the web and Android apps: a white, neutral interface with o
 | `border` | `#8C8C8C` | Input and secondary button borders |
 | `surfaceMuted` | `#EEEEEE` | Segmented control background |
 | `accent` | `#1D4ED8` | Actions, links, selection, and focus |
+| `accentPressed` | `#1E40AF` | Pressed primary buttons |
 | `onAccent` | `#FFFFFF` | Text on the accent color |
 | `accentSoft` | `#E8EDFB` | Selected and informational backgrounds |
 | `warning` / `warningSoft` | `#854D0E` / `#FDF3D7` | Pending sync |
@@ -24,7 +25,7 @@ Always pair status colors with text. Expense amounts use the primary text color,
 
 - **Space Grotesk:** headings and amounts. Use semibold and tabular figures for amounts.
 - **Inter:** all other text, inputs, and buttons.
-- **Sizes:** 14 for secondary text, 16 for body text and inputs, 20 for headings, and 32 for totals and the amount input.
+- **Sizes:** 14 for secondary text, 16 for body text and inputs, 20 for headings, and 32 for the sign-in title, totals, and the amount input.
 
 ## Layout
 
@@ -36,6 +37,12 @@ Always pair status colors with text. Expense amounts use the primary text color,
 ## Shared components
 
 Start with a button, text field, expense row, notice, and empty state. Add other components when a workflow needs them.
+
+## Sign in
+
+Center a playful greeting, an animated cat accountant with a monocle, and the password form in a narrow column. The cat covers its eyes while a hidden password is typed, peeks when the password is visible, and drops its monocle on errors. The greeting also changes when the password is incorrect. Its animation is decorative and stops when the system asks for reduced motion.
+
+Password fields include a control to show or hide the password, warn about Caps Lock on web, and clear the previous error when the owner types.
 
 ## Monthly expenses
 

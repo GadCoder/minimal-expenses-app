@@ -6,12 +6,16 @@
   "scripts": {
     "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/index.ts",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file-if-exists=../../.env --import tsx --test \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@expenses/contracts": "workspace:*",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
     "fastify": "^5.0.0",
+    "node-pg-migrate": "^9.0.1",
     "pg": "^8.0.0"
   },
   "devDependencies": {
