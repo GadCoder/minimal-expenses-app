@@ -14,6 +14,7 @@ const failure = (status: number | null, retryAfterSeconds?: number) =>
 const expense = (number: number, amountCents = 100) => ({
   id: `00000000-0000-4000-8000-00000000000${number}`,
   amountCents,
+  currency: 'PEN' as 'PEN' | 'USD',
   description: `Gasto ${number}`,
   spentOn: '2026-12-26',
   categoryId: null as string | null,
@@ -27,7 +28,7 @@ const saved = (sent: PendingExpense): Expense => ({
   spentOn: sent.spentOn,
   categoryId: sent.categoryId,
   createdAt: sent.createdAt,
-  currency: 'PEN',
+  currency: sent.currency,
   paymentMethod: 'cash',
 });
 
@@ -397,4 +398,26 @@ test('sends the category, and keeps a category changed during the request', asyn
   assert.deepEqual(sent, ['food']);
   assert.deepEqual(await left(), [[expense(1).id, 'pending', null]]);
   assert.equal((await store.get(expense(1).id))!.categoryId, null);
+});
+
+test('sends the currency, and keeps a currency changed during the request', async () => {
+  const { store, runner, left } = await setup();
+  await store.add({ ...expense(1), currency: 'USD' });
+  const api = fakeApi();
+  const gate = deferred();
+  const sent: string[] = [];
+  const run = runner.start(async (pending) => {
+    sent.push(pending.currency);
+    if (sent.length === 1) await gate.promise;
+    return api.send(pending);
+  });
+  while (sent.length === 0) await new Promise((resolve) => setImmediate(resolve));
+  await store.correct(expense(1));
+  gate.resolve();
+  await run;
+
+  // The first answer leaves the correction on the device.
+  assert.deepEqual(sent, ['USD']);
+  assert.deepEqual(await left(), [[expense(1).id, 'pending', null]]);
+  assert.equal((await store.get(expense(1).id))!.currency, 'PEN');
 });

@@ -38,13 +38,17 @@ Android assigns each expense a stable ID before saving it. The API uses that ID 
 
 ## Editing and deleting
 
-An update replaces the amount, description, and date of an expense, and the last write wins. It replaces the category only when the request names one or null, so a client that does not know about categories keeps it. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
+An update replaces the amount, description, and date of an expense, and the last write wins. It replaces the currency only when the request names one, and the category only when the request names one or null, so a client that does not know about categories keeps it. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
+
+## Currencies
+
+An expense is in PEN or US dollars and stores its own amount in cents of that currency; nothing is converted. A creation without a currency is in PEN and an update without one keeps the current one, so a client that does not know about currencies changes neither. A month returns a total for each currency in `totals`; `totalCents` remains the PEN total. A client that does not know about currencies shows expenses in dollars as if they were in soles, so it should be updated once there are any.
 
 ## Categories
 
 An expense has at most one category. Deleting a category only marks it, so its expenses keep it and clients can still name it. Names are unique regardless of case, including deleted ones, through a database index. Creating a deleted name restores that category. A creation accepts a deleted category, because a pending expense may have it, and compares the category when it is repeated.
 
-The API returns every category, active and deleted, in Spanish alphabetical order, and clients keep that order. The category summary of a month is computed on the client from the listed expenses, so it always matches the total. Android keeps the last downloaded list in SQLite, replaced in one statement. Web stores nothing.
+The API returns every category, active and deleted, in Spanish alphabetical order, and clients keep that order. The category summaries of a month, one for each currency, are computed on the client from the listed expenses, so they always match the totals. Android keeps the last downloaded list in SQLite, replaced in one statement. Web stores nothing.
 
 ## Access
 

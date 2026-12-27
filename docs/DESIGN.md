@@ -46,7 +46,11 @@ Password fields include a control to show or hide the password, warn about Caps 
 
 ## Monthly expenses
 
-Show the month, its total, and expenses grouped by date, with amounts aligned to the right. Each row shows its category, or "Sin categoría", on the same line as its status. Under the total, a compact wrapping summary lists the amount of each category, highest first; leave it out when no expense has one. Place Add expense in the header on web and in a fixed footer on Android.
+Show the month, its total, and expenses grouped by date, with amounts aligned to the right. Amounts read `S/ 1,234.50` or `US$ 1,234.50`. Each row shows its category, or "Sin categoría", on the same line as its status. Under the total, a compact wrapping summary lists the amount of each category, highest first; leave it out when no expense has one.
+
+With expenses in US dollars, currencies stay apart and are never added together, soles first: the totals sit side by side and wrap when they do not fit, each currency has its own category summary, separated by a divider, and its own pending count and amount. A month in dollars only shows no total in soles.
+
+Place Add expense in the header on web and in a fixed footer on Android.
 
 - **Empty:** explain that the month has no expenses and offer Add expense.
 - **Load error:** explain the problem and offer Retry. Android keeps local pending expenses visible, says that synchronized ones need a connection, and shows no total for them until they load.
@@ -57,7 +61,7 @@ Every row opens: a synchronized expense to edit it, and one on the device to cor
 
 ## Add expense
 
-Open a dialog on web and a full screen on Android. Focus the amount first, followed by description and date, which defaults to today. Then offer the optional category as wrapping choices, with "Sin categoría" to clear it. They are radio buttons for keyboards and screen readers. An expense keeps a deleted category, shown as selected and marked "(eliminada)", until the owner changes it. The first workflow uses PEN and cash without showing selectors for them.
+Open a dialog on web and a full screen on Android. Focus the amount first; inside its field, a segmented control offers S/ and US$, starting in soles for a new expense. The field's label and errors name the chosen currency, and choosing one keeps the keyboard open. Then come the description and the date, which defaults to today. Then offer the optional category as wrapping choices, with "Sin categoría" to clear it. Both choices are radio buttons for keyboards and screen readers. An expense keeps a deleted category, shown as selected and marked "(eliminada)", until the owner changes it. The first workflow uses cash without showing a selector for it.
 
 - **Validation error:** show the message below the field.
 - **Save error (web):** keep the entered values and retry with the same expense ID.

@@ -7,7 +7,7 @@ import { createCategoryList, type CategoriesState, withCategory, withDeleted } f
 import { describeNameFailure, describeRemoveFailure, nameError } from '../src/features/categories/failures';
 import { categoryName, categoryOptions } from '../src/features/categories/options';
 import { isUnchanged } from '../src/features/expenses/failures';
-import { categorySummary, monthView, savedCopies, withConfirmed } from '../src/features/expenses/monthView';
+import { categorySummaries, categorySummary, monthView, savedCopies, withConfirmed } from '../src/features/expenses/monthView';
 
 const category = (id: string, name: string, deleted = false): Category => ({ id, name, deleted });
 const food = category('food', 'Comida');
@@ -55,11 +55,11 @@ test('has no summary when it adds nothing or cannot name a category', () => {
 });
 
 test('keeps adding up to the total when an expense is confirmed, and leaves pending ones out', () => {
-  const data: MonthExpensesResponse = { month: '2026-12', totalCents: 100, expenses: [expense('a', 100, 'food')] };
+  const data: MonthExpensesResponse = { month: '2026-12', totalCents: 100, totals: { PEN: 100, USD: 0 }, expenses: [expense('a', 100, 'food')] };
   const sum = (month: MonthExpensesResponse) =>
     categorySummary(month.expenses, all).reduce((total, item) => total + item.cents, 0);
   const pending = { ...expense('p', 900, 'home'), status: 'pending' as const, rejection: null };
-  assert.equal(monthView('2026-12', data, [pending]).totalCents, sum(data));
+  assert.deepEqual(monthView('2026-12', data, [pending]).totals, [{ currency: 'PEN', cents: sum(data) }]);
 
   const confirmed = withConfirmed(data, expense('p', 900, 'home'));
   assert.equal(confirmed.totalCents, 1000);
@@ -67,17 +67,51 @@ test('keeps adding up to the total when an expense is confirmed, and leaves pend
 });
 
 test('notices a changed category', () => {
-  const values = { amountCents: 100, description: 'Café', spentOn: '2026-12-26', categoryId: 'food' };
+  const values = { amountCents: 100, currency: 'PEN' as const, description: 'Café', spentOn: '2026-12-26', categoryId: 'food' };
   assert.equal(isUnchanged(values, { ...values }), true);
   assert.equal(isUnchanged(values, { ...values, categoryId: 'home' }), false);
   assert.equal(isUnchanged(values, { ...values, categoryId: null as unknown as string }), false);
   assert.equal(isUnchanged({ ...values, categoryId: null as unknown as string }, values), false);
 
-  const data: MonthExpensesResponse = { month: '2026-12', totalCents: 100, expenses: [expense('a', 100, 'food')] };
+  const data: MonthExpensesResponse = { month: '2026-12', totalCents: 100, totals: { PEN: 100, USD: 0 }, expenses: [expense('a', 100, 'food')] };
   const copy = { ...expense('a', 100, 'food'), status: 'rejected' as const, rejection: 'conflict' as const };
   assert.deepEqual(savedCopies(data, [copy]), [copy]);
   assert.deepEqual(savedCopies(data, [{ ...copy, categoryId: null }]), []);
   assert.deepEqual(savedCopies(data, [{ ...copy, categoryId: 'home' }]), []);
+});
+
+test('summarizes each currency on its own, adding up to its total', () => {
+  const dollars = (id: string, cents: number, categoryId: string | null): Expense => ({
+    ...expense(id, cents, categoryId),
+    currency: 'USD',
+  });
+  const list = [
+    dollars('u1', 700, 'home'),
+    expense('a', 100, 'food'),
+    dollars('u2', 900, null),
+    expense('b', 500, null),
+  ];
+  const summaries = categorySummaries(list, all);
+  assert.deepEqual(
+    summaries.map(({ currency, items }) => [currency, items.map(({ name, cents }) => [name, cents])]),
+    [
+      ['PEN', [['Sin categoría', 500], ['Comida', 100]]],
+      ['USD', [['Sin categoría', 900], ['Casa', 700]]],
+    ],
+  );
+  for (const { currency, items } of summaries) {
+    assert.equal(
+      items.reduce((total, item) => total + item.cents, 0),
+      list.filter((row) => row.currency === currency).reduce((total, row) => total + row.amountCents, 0),
+    );
+  }
+
+  // A currency whose summary would add nothing has none.
+  const onlyDollars = categorySummaries([expense('a', 100, null), dollars('u', 700, 'home')], all);
+  assert.deepEqual(onlyDollars.map(({ currency }) => currency), ['USD']);
+  // A category that cannot be named leaves no summary at all.
+  assert.deepEqual(categorySummaries([expense('a', 100, 'food'), dollars('u', 700, 'new')], all), []);
+  assert.deepEqual(categorySummaries([], all), []);
 });
 
 test('offers active categories, and the own one even if deleted or unknown', () => {

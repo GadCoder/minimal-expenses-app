@@ -76,3 +76,29 @@ Implemented. Approved plan:
 Subcategories, colors, icons, budgets, filters, and manual ordering are out of scope.
 
 **Done when** a category created on the web can be used on Android without a connection, renaming it updates earlier expenses, and the category amounts add up to the monthly total.
+
+## 6. Expenses in US dollars
+
+Implemented. Approved plan:
+
+- **Choosing:** the expense form offers S/ and US$ next to the amount. New expenses start in soles, and the currency can be corrected later.
+- **Storing:** each expense keeps its original currency. Existing expenses stay in soles.
+- **Month:** totals, category amounts, and pending amounts are separate for each currency. A month without dollars looks as it did before.
+- **Offline:** the currency works without a connection on Android.
+
+Exchange rates and a combined total in soles are left for the monthly forecast.
+
+**Done when** an expense in dollars saved offline on Android appears on the web in dollars, and each currency's category amounts add up to its total.
+
+## 7. Credit cards
+
+Approved plan:
+
+- **Choosing:** an expense is paid with "Efectivo / Yape / Plin", the default, or with one of the owner's cards. Android offers the most recently downloaded cards offline.
+- **Managing:** a "Tarjetas" screen creates, edits, and deletes cards. A card has a name, brand with its icon, optional last four digits, closing day, and payment day. The full number is never requested or stored. Expenses keep a deleted card.
+- **Payment date:** each card purchase shows when it is paid. A purchase on the closing day belongs to that statement, and the payment is due on the first payment day after the closing date. A day the month does not have becomes its last day. Changing a card's days recalculates its purchases.
+- **Month:** purchases still count in the month they were made.
+
+Installments, fixed expenses, recording card payments, and the forecast are out of scope for both milestones.
+
+**Done when** purchases before, on, and after the closing day show the right payment dates, and a card purchase saved offline on Android arrives with its card.

@@ -8,6 +8,8 @@ import type { ExpenseStore } from './store.js';
 // The rules for the fields the owner chooses, shared by creation and updates.
 const expenseFields = {
   amountCents: { type: 'integer', minimum: 1, maximum: 99_999_999 },
+  // Optional. In a creation, leaving it out means PEN, and in an update it keeps the current one.
+  currency: { type: 'string', enum: ['PEN', 'USD'] },
   // PostgreSQL cannot store NUL, and lone surrogates would not be read back as sent.
   description: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^\\u0000\\uD800-\\uDFFF]*$' },
   // PostgreSQL has no year zero.
@@ -49,6 +51,7 @@ const checkTypes =
       typeof body.description !== 'string' ||
       typeof body.spentOn !== 'string' ||
       strings.some((name) => typeof body[name] !== 'string') ||
+      (body.currency !== undefined && typeof body.currency !== 'string') ||
       (body.categoryId !== undefined && body.categoryId !== null && typeof body.categoryId !== 'string')
     ) {
       return reply.code(400).send({ message: 'Invalid request' });
@@ -72,18 +75,20 @@ export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (ap
     async (request, reply): Promise<Expense | object> => {
       const { amountCents, description, spentOn } = request.body;
       const id = request.body.id.toLowerCase();
+      const currency = request.body.currency ?? 'PEN';
       const categoryId = request.body.categoryId?.toLowerCase() ?? null;
       // A deleted category is accepted, because a pending expense may have it.
       if (categoryId && !(await categories.exists(categoryId))) {
         return reply.code(400).send({ message: 'Unknown category' });
       }
-      const result = await expenses.create({ id, amountCents, description, spentOn, categoryId });
+      const result = await expenses.create({ id, amountCents, currency, description, spentOn, categoryId });
       if (!result) return reply.code(410).send({ message: 'This expense was deleted' });
       const { created, expense } = result;
       if (created) return reply.code(201).send(expense);
 
       const same =
         expense.amountCents === amountCents &&
+        expense.currency === currency &&
         expense.description === description &&
         expense.spentOn === spentOn &&
         expense.categoryId === categoryId;
@@ -114,10 +119,11 @@ export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (ap
     { schema: { querystring: monthQuery } },
     async (request) => {
       const { month } = request.query;
-      // The total comes from the listed rows, so the two always agree.
+      // The totals come from the listed rows, so they always agree.
       const list = await expenses.listMonth(month);
-      const totalCents = list.reduce((total, expense) => total + expense.amountCents, 0);
-      return { month, totalCents, expenses: list };
+      const totals = { PEN: 0, USD: 0 };
+      for (const { currency, amountCents } of list) totals[currency] += amountCents;
+      return { month, totalCents: totals.PEN, totals, expenses: list };
     },
   );
 };

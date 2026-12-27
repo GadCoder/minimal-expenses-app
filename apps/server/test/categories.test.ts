@@ -79,7 +79,7 @@ test('the migration seeds four active categories', () => {
   assert.ok(seeded.every(({ deleted_at }) => deleted_at === null));
 });
 
-test('the migration keeps existing expenses, without a category', async () => {
+test('the migrations keep existing expenses, without a category and in soles', async () => {
   const schema = 'test_categories_upgrade';
   const url = new globalThis.URL(process.env.DATABASE_URL ?? database.options.connectionString!);
   url.pathname = '/expenses_test';
@@ -102,8 +102,8 @@ test('the migration keeps existing expenses, without a category', async () => {
       [randomUUID()],
     );
     await migrate(url.toString(), () => {}, schema);
-    const { rows } = await database.query(`SELECT description, category_id FROM ${schema}.expenses`);
-    assert.deepEqual(rows, [{ description: 'Antes', category_id: null }]);
+    const { rows } = await database.query(`SELECT description, category_id, currency FROM ${schema}.expenses`);
+    assert.deepEqual(rows, [{ description: 'Antes', category_id: null, currency: 'PEN' }]);
   } finally {
     await database.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
   }
