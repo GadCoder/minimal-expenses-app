@@ -5,6 +5,7 @@ import { StyleSheet, type TextInputInstance } from 'react-native';
 import { FormDialog } from '../../ui/FormDialog';
 import { TextField } from '../../ui/TextField';
 import { fonts, fontSizes } from '../../ui/tokens';
+import { CategoryField } from './CategoryField';
 import { DateField } from './DateField';
 import { fromDateString, toDateString } from './dates';
 import { amountText, parseAmount } from './money';
@@ -13,7 +14,8 @@ const MAX_DESCRIPTION_LENGTH = 200;
 
 type Errors = { amount?: string; description?: string; date?: string };
 
-export type ExpenseValues = UpdateExpenseRequest;
+/** The form always says which category, or null for none. */
+export type ExpenseValues = UpdateExpenseRequest & { categoryId: string | null };
 
 type ExpenseFormProps = {
   title: string;
@@ -31,6 +33,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
   const [amount, setAmount] = useState(() => (initial ? amountText(initial.amountCents) : ''));
   const [description, setDescription] = useState(initial?.description ?? '');
   const [date, setDate] = useState(() => initial?.spentOn ?? toDateString(new Date()));
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? null);
   const [errors, setErrors] = useState<Errors>({});
   const amountInput = useRef<TextInputInstance>(null);
   const descriptionInput = useRef<TextInputInstance>(null);
@@ -49,7 +52,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
     };
     setErrors(found);
     if (!('cents' in parsed) || found.description || found.date) return;
-    onSubmit({ amountCents: parsed.cents, description: text, spentOn: date });
+    onSubmit({ amountCents: parsed.cents, description: text, spentOn: date, categoryId });
   }
 
   return (
@@ -94,6 +97,12 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
           setDate(value);
           setErrors((current) => ({ ...current, date: undefined }));
         }}
+        onSubmit={submit}
+      />
+      <CategoryField
+        initial={initial?.categoryId ?? null}
+        value={categoryId}
+        onChange={setCategoryId}
         onSubmit={submit}
       />
       {children(submit)}

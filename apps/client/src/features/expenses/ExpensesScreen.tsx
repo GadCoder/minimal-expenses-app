@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -13,11 +14,13 @@ import { Notice } from '../../ui/Notice';
 import { colors, contentWidth, fonts, spacing, textStyles } from '../../ui/tokens';
 import { CatMascot } from '../access/CatMascot';
 import { useSession } from '../access/SessionProvider';
+import { useCategories } from '../categories/CategoriesProvider';
+import { categoryName } from '../categories/options';
 import { AddExpense } from './AddExpense';
 import { EditExpense, type Outcome } from './EditExpense';
 import { dayLabel, monthName, monthOf, shiftMonth, toDateString } from './dates';
 import { formatAmount } from './money';
-import { type MonthRow, type MonthView, monthView } from './monthView';
+import { type CategoryAmount, categorySummary, type MonthRow, type MonthView, monthView } from './monthView';
 import { ReviewExpense } from './ReviewExpense';
 import { useMonthExpenses } from './useMonthExpenses';
 
@@ -83,6 +86,12 @@ export function ExpensesScreen() {
 
   const { data, failed, loading } = state;
   const view = monthView(month, data, offline?.expenses ?? []);
+  // Every load of expenses may bring categories that changed on another device.
+  const { categories, reload: reloadCategories } = useCategories();
+  useEffect(() => {
+    void reloadCategories();
+  }, [data, reloadCategories]);
+  const summary = categorySummary(data?.expenses ?? [], categories);
   const hasRows = view.days.length > 0;
   // "Nothing here" is only true once both the API and the device have answered.
   const empty = data !== undefined && !hasRows && (!offline || offline.expenses !== null);
@@ -95,7 +104,13 @@ export function ExpensesScreen() {
           Gastos
         </Text>
         {isWeb ? addButton : null}
-        <Menu busy={signingOut} items={[{ label: 'Cerrar sesión', onPress: handleSignOut }]} />
+        <Menu
+          busy={signingOut}
+          items={[
+            { label: 'Categorías', onPress: () => router.push('/categories') },
+            { label: 'Cerrar sesión', onPress: handleSignOut },
+          ]}
+        />
       </View>
 
       <ScrollView style={styles.fill}>
@@ -156,7 +171,13 @@ export function ExpensesScreen() {
               {isWeb ? addButton : null}
             </EmptyState>
           ) : data || hasRows ? (
-            <MonthList view={view} onEdit={setEditing} onReview={setReviewing} />
+            <MonthList
+              view={view}
+              summary={summary}
+              categoryOf={(id) => categoryName(categories, id)}
+              onEdit={setEditing}
+              onReview={setReviewing}
+            />
           ) : null}
         </View>
       </ScrollView>
@@ -194,25 +215,30 @@ const STATUSES = {
 
 type MonthListProps = {
   view: MonthView;
+  summary: CategoryAmount[];
+  categoryOf: (id: string | null) => string | undefined;
   onEdit: (row: MonthRow) => void;
   onReview: (id: string) => void;
 };
 
-function MonthList({ view, onEdit, onReview }: MonthListProps) {
+function MonthList({ view, summary, categoryOf, onEdit, onReview }: MonthListProps) {
   const today = toDateString(new Date());
   const { days, totalCents, pendingCount, pendingCents } = view;
   const row = (item: MonthRow) => {
     const { key, id, description, amountCents, local } = item;
     const amount = formatAmount(amountCents);
+    const category = categoryOf(item.categoryId);
+    const spoken = [description, amount, category].filter(Boolean).join(', ');
     const status = local && STATUSES[local];
     return (
       <ExpenseRow
         key={key}
         description={description}
+        category={category}
         amount={amount}
         status={status}
         accessibilityLabel={
-          status ? `Revisar ${description}, ${amount}. ${status.label}` : `Editar ${description}, ${amount}`
+          status ? `Revisar ${spoken}. ${status.label}` : `Editar ${spoken}`
         }
         onPress={() => (local ? onReview(id) : onEdit(item))}
       />
@@ -234,6 +260,18 @@ function MonthList({ view, onEdit, onReview }: MonthListProps) {
             <Text style={textStyles.secondary}>
               {`${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ${formatAmount(pendingCents)}`}
             </Text>
+          ) : null}
+          {summary.length > 0 ? (
+            <View role="list" aria-label="Total por categoría" style={styles.summary}>
+              {summary.map((item) => (
+                <View key={item.id ?? ''} role="listitem" style={styles.summaryItem}>
+                  <Text style={textStyles.secondary}>
+                    {`${item.name} `}
+                    <Text style={styles.summaryAmount}>{formatAmount(item.cents)}</Text>
+                  </Text>
+                </View>
+              ))}
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -276,6 +314,9 @@ const styles = StyleSheet.create({
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   month: { flex: 1, textAlign: 'center' },
   total: { fontVariant: ['tabular-nums'] },
+  summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs, paddingTop: spacing.sm },
+  summaryItem: { maxWidth: '100%' },
+  summaryAmount: { fontFamily: fonts.heading, color: colors.text, fontVariant: ['tabular-nums'] },
   day: { fontFamily: fonts.semibold, paddingTop: spacing.sm, paddingBottom: spacing.xs },
   loading: { paddingVertical: spacing.lg },
   footer: { padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.divider },

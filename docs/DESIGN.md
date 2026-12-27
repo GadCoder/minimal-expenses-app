@@ -46,7 +46,7 @@ Password fields include a control to show or hide the password, warn about Caps 
 
 ## Monthly expenses
 
-Show the month, its total, and expenses grouped by date, with amounts aligned to the right. Place Add expense in the header on web and in a fixed footer on Android.
+Show the month, its total, and expenses grouped by date, with amounts aligned to the right. Each row shows its category, or "Sin categoría", on the same line as its status. Under the total, a compact wrapping summary lists the amount of each category, highest first; leave it out when no expense has one. Place Add expense in the header on web and in a fixed footer on Android.
 
 - **Empty:** explain that the month has no expenses and offer Add expense.
 - **Load error:** explain the problem and offer Retry. Android keeps local pending expenses visible, says that synchronized ones need a connection, and shows no total for them until they load.
@@ -57,7 +57,7 @@ Every row opens: a synchronized expense to edit it, and one on the device to cor
 
 ## Add expense
 
-Open a dialog on web and a full screen on Android. Focus the amount first, followed by description and date, which defaults to today. The first workflow uses PEN and cash without showing selectors for them.
+Open a dialog on web and a full screen on Android. Focus the amount first, followed by description and date, which defaults to today. Then offer the optional category as wrapping choices, with "Sin categoría" to clear it. They are radio buttons for keyboards and screen readers. An expense keeps a deleted category, shown as selected and marked "(eliminada)", until the owner changes it. The first workflow uses PEN and cash without showing selectors for them.
 
 - **Validation error:** show the message below the field.
 - **Save error (web):** keep the entered values and retry with the same expense ID.
@@ -71,3 +71,7 @@ Use the add form, filled with the expense and titled "Editar gasto", with "Guard
 - **No connection:** keep the form and its values, and say that a connection is needed.
 - **Deleted elsewhere:** say so and offer to return to the list.
 - **Conflict (Android):** show the local correction in the form, to replace the saved version or discard the copy.
+
+## Categories
+
+Reached from the menu. A field adds a category, and each row offers "Renombrar", in the form dialog, and "Eliminar", after a confirmation that says expenses keep the category. Every change needs a connection; a failure keeps the typed text.

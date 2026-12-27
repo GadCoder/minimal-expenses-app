@@ -38,7 +38,13 @@ Android assigns each expense a stable ID before saving it. The API uses that ID 
 
 ## Editing and deleting
 
-An update replaces the amount, description, and date of an expense, and the last write wins. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
+An update replaces the amount, description, and date of an expense, and the last write wins. It replaces the category only when the request names one or null, so a client that does not know about categories keeps it. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
+
+## Categories
+
+An expense has at most one category. Deleting a category only marks it, so its expenses keep it and clients can still name it. Names are unique regardless of case, including deleted ones, through a database index. Creating a deleted name restores that category. A creation accepts a deleted category, because a pending expense may have it, and compares the category when it is repeated.
+
+The API returns every category, active and deleted, in Spanish alphabetical order, and clients keep that order. The category summary of a month is computed on the client from the listed expenses, so it always matches the total. Android keeps the last downloaded list in SQLite, replaced in one statement. Web stores nothing.
 
 ## Access
 

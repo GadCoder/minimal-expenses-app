@@ -10,12 +10,13 @@ type Row = {
   payment_method: 'cash';
   description: string;
   spent_on: string;
+  category_id: string | null;
   created_at: Date;
 };
 
 // The day is read as text, because pg would turn a date into a JavaScript Date in local time.
 const COLUMNS = `id, amount_cents, currency, payment_method, description,
-  to_char(spent_on, 'YYYY-MM-DD') AS spent_on, created_at`;
+  to_char(spent_on, 'YYYY-MM-DD') AS spent_on, category_id, created_at`;
 
 const toExpense = (row: Row): Expense => ({
   id: row.id,
@@ -24,6 +25,7 @@ const toExpense = (row: Row): Expense => ({
   paymentMethod: row.payment_method,
   description: row.description,
   spentOn: row.spent_on,
+  categoryId: row.category_id,
   createdAt: row.created_at.toISOString(),
 });
 
@@ -51,17 +53,17 @@ export function createExpenseStore(database: Pool) {
   return {
     // Returns the stored expense for the ID, which may hold other data than the given one, or
     // null if the ID was deleted. IDs must be in lower case.
-    create({ id, amountCents, description, spentOn }: CreateExpenseRequest) {
+    create({ id, amountCents, description, spentOn, categoryId = null }: CreateExpenseRequest) {
       return lockingId(database, id, async (client) => {
         const deleted = await client.query('SELECT 1 FROM deleted_expenses WHERE id = $1', [id]);
         if (deleted.rows.length > 0) return null;
 
         const inserted = await client.query<Row>(
-          `INSERT INTO expenses (id, amount_cents, description, spent_on)
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO expenses (id, amount_cents, description, spent_on, category_id)
+           VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (id) DO NOTHING
            RETURNING ${COLUMNS}`,
-          [id, amountCents, description, spentOn],
+          [id, amountCents, description, spentOn, categoryId],
         );
         if (inserted.rows[0]) return { created: true, expense: toExpense(inserted.rows[0]) };
 
@@ -70,13 +72,15 @@ export function createExpenseStore(database: Pool) {
       });
     },
 
-    // Null if there is no such expense. The last write wins.
-    async update(id: string, { amountCents, description, spentOn }: UpdateExpenseRequest): Promise<Expense | null> {
+    // Null if there is no such expense. The last write wins. An absent category stays as it is.
+    async update(id: string, fields: UpdateExpenseRequest): Promise<Expense | null> {
+      const { amountCents, description, spentOn, categoryId } = fields;
       const { rows } = await database.query<Row>(
-        `UPDATE expenses SET amount_cents = $2, description = $3, spent_on = $4
+        `UPDATE expenses SET amount_cents = $2, description = $3, spent_on = $4,
+           category_id = CASE WHEN $5::boolean THEN $6::uuid ELSE category_id END
          WHERE id = $1
          RETURNING ${COLUMNS}`,
-        [id, amountCents, description, spentOn],
+        [id, amountCents, description, spentOn, categoryId !== undefined, categoryId ?? null],
       );
       return rows[0] ? toExpense(rows[0]) : null;
     },

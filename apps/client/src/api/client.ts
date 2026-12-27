@@ -9,6 +9,8 @@ export class ApiError extends Error {
     /** Null when there was no usable response. */
     readonly status: number | null,
     readonly retryAfterSeconds?: number,
+    /** What kind of category has the name, for a 409 from a category route. */
+    readonly conflict?: 'active' | 'deleted',
   ) {
     super(status === null ? 'No response from the API' : `API responded with ${status}`);
   }
@@ -38,7 +40,8 @@ export async function apiRequest(path: string, { method = 'GET', body, token }: 
     });
     if (!response.ok) {
       const retryAfter = Number(response.headers.get('Retry-After'));
-      throw new ApiError(response.status, retryAfter > 0 ? retryAfter : undefined);
+      const body = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+      throw new ApiError(response.status, retryAfter > 0 ? retryAfter : undefined, body?.conflict);
     }
     return response.status === 204 ? undefined : await response.json();
   } catch (error) {

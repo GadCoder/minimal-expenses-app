@@ -21,4 +21,5 @@ export function describeDeleteFailure(status: number | null): string {
 export const isUnchanged = (saved: UpdateExpenseRequest, values: UpdateExpenseRequest): boolean =>
   saved.amountCents === values.amountCents &&
   saved.description === values.description &&
-  saved.spentOn === values.spentOn;
+  saved.spentOn === values.spentOn &&
+  (saved.categoryId ?? null) === (values.categoryId ?? null);

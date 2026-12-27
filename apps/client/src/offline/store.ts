@@ -1,6 +1,6 @@
-// Storage for pending expenses. The SQL runs on a minimal database interface, so tests can
-// use it with Node's SQLite. Tokens are never stored here.
-import type { CreateExpenseRequest } from '@expenses/contracts';
+// Storage for pending expenses and the downloaded categories. The SQL runs on a minimal
+// database interface, so tests can use it with Node's SQLite. Tokens are never stored here.
+import type { Category, CreateExpenseRequest } from '@expenses/contracts';
 
 import type { NewPendingExpense, PendingExpense, Rejection } from './types';
 
@@ -27,6 +27,12 @@ const MIGRATIONS = [
      rejection TEXT CHECK (rejection IN ('invalid', 'conflict')),
      CHECK ((status = 'rejected') = (rejection IS NOT NULL))
    ) STRICT;`,
+  // The downloaded categories are one row, so a single statement replaces them all.
+  `ALTER TABLE pending_expenses ADD COLUMN category_id TEXT;
+   CREATE TABLE category_cache (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     categories TEXT NOT NULL
+   ) STRICT;`,
 ];
 
 async function migrate(database: Database) {
@@ -47,16 +53,18 @@ async function migrate(database: Database) {
 }
 
 const COLUMNS = `id, amount_cents AS amountCents, description, spent_on AS spentOn,
-  created_at AS createdAt, status, rejection`;
+  category_id AS categoryId, created_at AS createdAt, status, rejection`;
 
 // Matches a row only while it still holds the data that was sent, so the answer to an older
 // request can never remove or reject a newer correction.
-const SENT = 'id = ? AND amount_cents = ? AND description = ? AND spent_on = ?';
-const sentParams = ({ id, amountCents, description, spentOn }: CreateExpenseRequest) => [
+// `IS` also matches no category with no category, which `=` does not.
+const SENT = 'id = ? AND amount_cents = ? AND description = ? AND spent_on = ? AND category_id IS ?';
+const sentParams = ({ id, amountCents, description, spentOn, categoryId }: CreateExpenseRequest) => [
   id,
   amountCents,
   description,
   spentOn,
+  categoryId ?? null,
 ];
 
 export async function openPendingStore(database: Database) {
@@ -72,25 +80,25 @@ export async function openPendingStore(database: Database) {
       return rows[0] ?? null;
     },
 
-    async add({ id, amountCents, description, spentOn, createdAt }: NewPendingExpense): Promise<void> {
+    async add({ id, amountCents, description, spentOn, categoryId, createdAt }: NewPendingExpense): Promise<void> {
       // Saving a form again after a reported failure replaces what that attempt may have written.
       await database.run(
-        `INSERT INTO pending_expenses (id, amount_cents, description, spent_on, created_at)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO pending_expenses (id, amount_cents, description, spent_on, category_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET amount_cents = excluded.amount_cents,
            description = excluded.description, spent_on = excluded.spent_on,
-           status = 'pending', rejection = NULL`,
-        [id, amountCents, description, spentOn, createdAt],
+           category_id = excluded.category_id, status = 'pending', rejection = NULL`,
+        [id, amountCents, description, spentOn, categoryId, createdAt],
       );
     },
 
     /** Keeps the ID and makes the expense pending again. False if it is no longer stored. */
-    async correct({ id, amountCents, description, spentOn }: CreateExpenseRequest): Promise<boolean> {
+    async correct({ id, amountCents, description, spentOn, categoryId }: CreateExpenseRequest): Promise<boolean> {
       const { changes } = await database.run(
         `UPDATE pending_expenses
-         SET amount_cents = ?, description = ?, spent_on = ?, status = 'pending', rejection = NULL
+         SET amount_cents = ?, description = ?, spent_on = ?, category_id = ?, status = 'pending', rejection = NULL
          WHERE id = ?`,
-        [amountCents, description, spentOn, id],
+        [amountCents, description, spentOn, categoryId ?? null, id],
       );
       return changes > 0;
     },
@@ -99,11 +107,11 @@ export async function openPendingStore(database: Database) {
      * Changes a rejected expense without making it pending, so it is not sent. False if there
      * is no such expense.
      */
-    async revise({ id, amountCents, description, spentOn }: CreateExpenseRequest): Promise<boolean> {
+    async revise({ id, amountCents, description, spentOn, categoryId }: CreateExpenseRequest): Promise<boolean> {
       const { changes } = await database.run(
-        `UPDATE pending_expenses SET amount_cents = ?, description = ?, spent_on = ?
+        `UPDATE pending_expenses SET amount_cents = ?, description = ?, spent_on = ?, category_id = ?
          WHERE id = ? AND status = 'rejected'`,
-        [amountCents, description, spentOn, id],
+        [amountCents, description, spentOn, categoryId ?? null, id],
       );
       return changes > 0;
     },
@@ -121,6 +129,18 @@ export async function openPendingStore(database: Database) {
       await database.run(`UPDATE pending_expenses SET status = 'rejected', rejection = ? WHERE ${SENT}`, [
         reason,
         ...sentParams(sent),
+      ]);
+    },
+
+    /** The last saved download, or null if there is none. */
+    async readCategories(): Promise<Category[] | null> {
+      const [row] = await database.all<{ categories: string }>('SELECT categories FROM category_cache', []);
+      return row ? (JSON.parse(row.categories) as Category[]) : null;
+    },
+
+    async saveCategories(categories: readonly Category[]): Promise<void> {
+      await database.run('INSERT OR REPLACE INTO category_cache (id, categories) VALUES (1, ?)', [
+        JSON.stringify(categories),
       ]);
     },
   };

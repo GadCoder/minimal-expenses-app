@@ -61,3 +61,18 @@ Implemented. Approved plan:
 - **Conflicts:** when an earlier version of a pending expense was already saved, the owner can replace it with the local correction or discard the local copy.
 
 **Done when** an expense edited on Android shows the change on the web, moving it between months updates both totals, and a deleted expense stays deleted after its creation is retried.
+
+## 5. Expense categories
+
+Implemented. Approved plan:
+
+- **Choosing:** an expense can have one category, chosen in the form used to add, edit, or correct it. It is optional, and expenses without one show as "Sin categoría".
+- **Managing:** a "Categorías" screen on web and Android creates, renames, and deletes categories. The list starts with Comida, Transporte, Casa, and Salud, in alphabetical order. Names are unique regardless of case.
+- **Renaming:** the new name also appears on earlier expenses.
+- **Deleting:** the category is no longer offered, but expenses that have it keep it.
+- **Month:** each expense shows its category, and a summary under the total shows the amount for each one, from highest to lowest. Pending expenses are not included, as in the total.
+- **Offline:** Android offers the most recently downloaded categories for new and pending expenses. Managing categories requires a connection.
+
+Subcategories, colors, icons, budgets, filters, and manual ordering are out of scope.
+
+**Done when** a category created on the web can be used on Android without a connection, renaming it updates earlier expenses, and the category amounts add up to the monthly total.
