@@ -27,6 +27,14 @@ const expense = (overrides: Record<string, unknown> = {}) => ({
 const create = (payload: unknown) =>
   app.inject({ method: 'POST', url: URL, headers, payload: payload as object });
 
+const update = (id: string, payload: unknown) =>
+  app.inject({ method: 'PUT', url: `${URL}/${id}`, headers, payload: payload as object });
+
+const remove = (id: string) => app.inject({ method: 'DELETE', url: `${URL}/${id}`, headers });
+
+const deletedIds = async () =>
+  (await database.query('SELECT id FROM deleted_expenses ORDER BY id')).rows.map((row) => row.id);
+
 const list = (month: string) => app.inject({ url: `${URL}?month=${month}`, headers });
 
 const rows = async () =>
@@ -41,7 +49,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  await database.query('TRUNCATE expenses');
+  await database.query('TRUNCATE expenses, deleted_expenses');
 });
 
 after(async () => {
@@ -234,15 +242,207 @@ describe('monthly list', () => {
   });
 });
 
+describe('editing', () => {
+  const fields = { amountCents: 2000, description: 'Cena', spentOn: '2026-12-20' };
+
+  test('replaces the fields and keeps the rest', async () => {
+    const body = expense();
+    const created = (await create(body)).json();
+    const response = await update(body.id.toUpperCase(), { ...fields, description: '  Cena \n' });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.deepEqual(response.json(), { ...created, ...fields });
+    assert.deepEqual((await list('2026-12')).json().expenses, [response.json()]);
+  });
+
+  test('moves an expense between months, with both totals', async () => {
+    const moved = expense({ amountCents: 1000 });
+    await create(moved);
+    await create(expense({ amountCents: 1 }));
+    await create(expense({ amountCents: 30, spentOn: '2027-01-02' }));
+
+    await update(moved.id, { ...fields, spentOn: '2027-01-05' });
+    assert.equal((await list('2026-12')).json().totalCents, 1);
+    assert.equal((await list('2027-01')).json().totalCents, 2030);
+  });
+
+  test('is harmless to repeat, and the last write wins', async () => {
+    const body = expense();
+    await create(body);
+    const first = await update(body.id, fields);
+    const again = await update(body.id, fields);
+    assert.equal(again.statusCode, 200);
+    assert.deepEqual(again.json(), first.json());
+
+    await update(body.id, { ...fields, amountCents: 5 });
+    assert.equal((await rows())[0].amount_cents, 5);
+    // A retry of the creation now disagrees with what is stored.
+    assert.equal((await create(body)).statusCode, 409);
+  });
+
+  test('applies the rules of creation without converting types', async () => {
+    const body = expense();
+    await create(body);
+    const before = await rows();
+    const invalid: Record<string, unknown>[] = [
+      { amountCents: undefined },
+      { amountCents: '100' },
+      { amountCents: [100] },
+      { amountCents: null },
+      { amountCents: 0 },
+      { amountCents: 10.5 },
+      { amountCents: 100_000_000 },
+      { description: undefined },
+      { description: 5 },
+      { description: ' \t ' },
+      { description: 'a'.repeat(201) },
+      { description: 'a\u0000b' },
+      { description: 'a\ud800' },
+      { spentOn: undefined },
+      { spentOn: 20261215 },
+      { spentOn: '2026-02-30' },
+      { spentOn: '0000-01-01' },
+    ];
+    for (const change of invalid) {
+      assert.equal((await update(body.id, { ...fields, ...change })).statusCode, 400, JSON.stringify(change));
+    }
+    for (const payload of ['null', '[]', '"text"', '{']) {
+      const response = await app.inject({
+        method: 'PUT',
+        url: `${URL}/${body.id}`,
+        headers: { ...headers, 'content-type': 'application/json' },
+        payload,
+      });
+      assert.equal(response.statusCode, 400, payload);
+    }
+    for (const id of ['not-a-uuid', `urn:uuid:${body.id}`, `${body.id}0`]) {
+      assert.equal((await update(id, fields)).statusCode, 400, id);
+      assert.equal((await remove(id)).statusCode, 400, id);
+    }
+    assert.deepEqual(await rows(), before);
+    assert.deepEqual(await deletedIds(), []);
+  });
+
+  test('accepts a long description once trimmed', async () => {
+    const body = expense();
+    await create(body);
+    assert.equal((await update(body.id, { ...fields, description: ` ${'🐈'.repeat(200)} ` })).statusCode, 200);
+  });
+
+  test('answers 404 for an unknown or deleted ID and stores nothing', async () => {
+    assert.equal((await update(randomUUID(), fields)).statusCode, 404);
+    const body = expense();
+    await create(body);
+    await remove(body.id);
+    assert.equal((await update(body.id, fields)).statusCode, 404);
+    assert.equal((await rows()).length, 0);
+  });
+});
+
+describe('deletion', () => {
+  test('removes the expense from lists and totals, and keeps only its ID', async () => {
+    const body = expense();
+    await create(body);
+    await create(expense({ amountCents: 7 }));
+
+    const response = await remove(body.id);
+    assert.equal(response.statusCode, 204);
+    assert.equal(response.body, '');
+    const month = (await list('2026-12')).json();
+    assert.equal(month.totalCents, 7);
+    assert.equal(month.expenses.length, 1);
+    assert.deepEqual(await deletedIds(), [body.id]);
+    const { rows: columns } = await database.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'deleted_expenses'",
+    );
+    assert.deepEqual(columns.map((column) => column.column_name).sort(), ['deleted_at', 'id']);
+  });
+
+  test('is safe to repeat', async () => {
+    const body = expense();
+    await create(body);
+    for (const id of [body.id, body.id, body.id.toUpperCase()]) assert.equal((await remove(id)).statusCode, 204);
+    assert.deepEqual(await deletedIds(), [body.id]);
+  });
+
+  test('keeps a retried creation from bringing the expense back', async () => {
+    const body = expense();
+    await create(body);
+    await remove(body.id.toUpperCase());
+    for (const retry of [body, { ...body, id: body.id.toUpperCase() }, { ...body, amountCents: 1 }]) {
+      assert.equal((await create(retry)).statusCode, 410);
+    }
+    assert.equal((await rows()).length, 0);
+  });
+
+  test('also blocks a creation that arrives after deleting an unknown ID', async () => {
+    const body = expense();
+    assert.equal((await remove(body.id)).statusCode, 204);
+    assert.equal((await create(body)).statusCode, 410);
+    assert.equal((await rows()).length, 0);
+  });
+
+  test('wins over concurrent creation requests', async () => {
+    const statuses = new Set<number>();
+    for (let round = 0; round < 40; round += 1) {
+      const body = expense();
+      // Alternates which request starts first, sometimes with the expense already stored.
+      if (round % 4 === 3) await create(body);
+      const requests = [() => create(body), () => remove(body.id), () => create(body)];
+      if (round % 2) requests.reverse();
+      const responses = await Promise.all(requests.map((request) => request()));
+      for (const response of responses) statuses.add(response.statusCode);
+      assert.ok(responses.every((response) => [200, 201, 204, 410].includes(response.statusCode)));
+      assert.equal((await create(body)).statusCode, 410);
+    }
+    assert.equal((await rows()).length, 0);
+    assert.equal((await deletedIds()).length, 40);
+    assert.ok(statuses.has(204));
+  });
+
+  test('waits for a creation in progress, and a creation waits for it', async () => {
+    const body = expense();
+    // Holds the ID's lock, so both requests queue behind it in a known order.
+    const holder = await database.connect();
+    const waiting = async (count: number) => {
+      for (;;) {
+        const { rows: locks } = await holder.query(
+          "SELECT count(*)::int AS count FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        );
+        if (locks[0].count >= count) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    };
+    try {
+      await holder.query('BEGIN');
+      await holder.query("SELECT pg_advisory_xact_lock(hashtext('expense'), hashtext($1))", [body.id]);
+      const deletion = remove(body.id).then((response) => response.statusCode);
+      await waiting(1);
+      const creation = create(body).then((response) => response.statusCode);
+      await waiting(2);
+      await holder.query('COMMIT');
+      assert.deepEqual(await Promise.all([deletion, creation]), [204, 410]);
+    } finally {
+      holder.release();
+    }
+  });
+});
+
 test('requires a session', async () => {
+  const stored = expense();
+  await create(stored);
+  const before = await rows();
   const requests = [
     { method: 'POST' as const, url: URL, payload: expense() },
     { method: 'GET' as const, url: `${URL}?month=2026-12` },
+    { method: 'PUT' as const, url: `${URL}/${stored.id}`, payload: { amountCents: 1, description: 'x', spentOn: '2026-12-15' } },
+    { method: 'DELETE' as const, url: `${URL}/${stored.id}` },
   ];
   for (const request of requests) {
     for (const credentials of [{}, { authorization: 'Bearer unknown' }]) {
       assert.equal((await app.inject({ ...request, headers: credentials })).statusCode, 401);
     }
   }
-  assert.equal((await rows()).length, 0);
+  assert.deepEqual(await rows(), before);
+  assert.deepEqual(await deletedIds(), []);
 });

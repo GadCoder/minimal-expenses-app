@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { Expense, MonthExpensesResponse } from '@expenses/contracts';
 
 import { amountText, parseAmount } from '../src/features/expenses/money';
-import { monthView, withConfirmed } from '../src/features/expenses/monthView';
+import { monthView, savedCopies, withConfirmed } from '../src/features/expenses/monthView';
 import type { PendingExpense } from '../src/offline/types';
 
 const synced = (id: string, spentOn: string, amountCents: number, hour = 10): Expense => ({
@@ -84,4 +84,13 @@ test('writes an amount back into the form exactly', () => {
   for (const cents of [1, 5, 100, 1250, 124_850, 99_999_999]) {
     assert.deepEqual(parseAmount(amountText(cents)), { cents });
   }
+});
+
+test('finds the local copies the API already holds exactly', () => {
+  // After a replacement whose copy could not be removed.
+  const replaced = { ...local('a', '2026-12-26', 300, true) };
+  const different = local('b', '2026-12-20', 999, true);
+  const unknown = local('p', '2026-12-26', 1800);
+  assert.deepEqual(savedCopies(data, [replaced, different, unknown]), [replaced]);
+  assert.deepEqual(savedCopies(data, [{ ...replaced, description: 'otra' }, { ...replaced, spentOn: '2026-12-25' }]), []);
 });

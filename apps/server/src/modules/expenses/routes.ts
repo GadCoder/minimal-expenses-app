@@ -1,21 +1,37 @@
-import type { CreateExpenseRequest, Expense, MonthExpensesResponse } from '@expenses/contracts';
+import type { CreateExpenseRequest, Expense, MonthExpensesResponse, UpdateExpenseRequest } from '@expenses/contracts';
 import type { FastifyPluginAsync, preValidationAsyncHookHandler } from 'fastify';
 
 import type { ExpenseStore } from './store.js';
+
+const uuid = {
+  type: 'string',
+  pattern: '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
+} as const;
+
+// The rules for the fields the owner chooses, shared by creation and updates.
+const expenseFields = {
+  amountCents: { type: 'integer', minimum: 1, maximum: 99_999_999 },
+  // PostgreSQL cannot store NUL, and lone surrogates would not be read back as sent.
+  description: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^\\u0000\\uD800-\\uDFFF]*$' },
+  // PostgreSQL has no year zero.
+  spentOn: { type: 'string', format: 'date', pattern: '^(?!0000)' },
+} as const;
 
 const createBody = {
   type: 'object',
   required: ['id', 'amountCents', 'description', 'spentOn'],
   additionalProperties: false,
-  properties: {
-    id: { type: 'string', pattern: '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' },
-    amountCents: { type: 'integer', minimum: 1, maximum: 99_999_999 },
-    // PostgreSQL cannot store NUL, and lone surrogates would not be read back as sent.
-    description: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^\\u0000\\uD800-\\uDFFF]*$' },
-    // PostgreSQL has no year zero.
-    spentOn: { type: 'string', format: 'date', pattern: '^(?!0000)' },
-  },
+  properties: { id: uuid, ...expenseFields },
 } as const;
+
+const updateBody = {
+  type: 'object',
+  required: ['amountCents', 'description', 'spentOn'],
+  additionalProperties: false,
+  properties: expenseFields,
+} as const;
+
+const idParams = { type: 'object', required: ['id'], properties: { id: uuid } } as const;
 
 const monthQuery = {
   type: 'object',
@@ -27,18 +43,23 @@ const monthQuery = {
 
 // Fastify's validator converts types, so they are checked before it runs. It also trims the
 // description first, so the length limits apply to what is stored.
-const checkTypes: preValidationAsyncHookHandler = async (request, reply) => {
-  const body = request.body as Record<string, unknown> | null | undefined;
-  if (
-    typeof body?.id !== 'string' ||
-    typeof body.amountCents !== 'number' ||
-    typeof body.description !== 'string' ||
-    typeof body.spentOn !== 'string'
-  ) {
-    return reply.code(400).send({ message: 'Invalid request' });
-  }
-  body.description = body.description.trim();
-};
+const checkTypes =
+  (...strings: string[]): preValidationAsyncHookHandler =>
+  async (request, reply) => {
+    const body = request.body as Record<string, unknown> | null | undefined;
+    if (
+      typeof body?.amountCents !== 'number' ||
+      typeof body.description !== 'string' ||
+      typeof body.spentOn !== 'string' ||
+      strings.some((name) => typeof body[name] !== 'string')
+    ) {
+      return reply.code(400).send({ message: 'Invalid request' });
+    }
+    body.description = body.description.trim();
+  };
+
+// Larger than any valid expense.
+const BODY_LIMIT = 8 * 1024;
 
 export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = async (app, { expenses }) => {
   app.addHook('onSend', async (_request, reply) => {
@@ -47,11 +68,13 @@ export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = asy
 
   app.post<{ Body: CreateExpenseRequest }>(
     '/expenses',
-    { bodyLimit: 8 * 1024, schema: { body: createBody }, preValidation: checkTypes },
+    { bodyLimit: BODY_LIMIT, schema: { body: createBody }, preValidation: checkTypes('id') },
     async (request, reply): Promise<Expense | object> => {
       const { amountCents, description, spentOn } = request.body;
       const id = request.body.id.toLowerCase();
-      const { created, expense } = await expenses.create({ id, amountCents, description, spentOn });
+      const result = await expenses.create({ id, amountCents, description, spentOn });
+      if (!result) return reply.code(410).send({ message: 'This expense was deleted' });
+      const { created, expense } = result;
       if (created) return reply.code(201).send(expense);
 
       const same =
@@ -59,6 +82,20 @@ export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = asy
       return same ? expense : reply.code(409).send({ message: 'This ID belongs to another expense' });
     },
   );
+
+  app.put<{ Params: { id: string }; Body: UpdateExpenseRequest }>(
+    '/expenses/:id',
+    { bodyLimit: BODY_LIMIT, schema: { params: idParams, body: updateBody }, preValidation: checkTypes() },
+    async (request, reply): Promise<Expense | object> => {
+      const expense = await expenses.update(request.params.id.toLowerCase(), request.body);
+      return expense ?? reply.code(404).send({ message: 'Expense not found' });
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>('/expenses/:id', { schema: { params: idParams } }, async (request, reply) => {
+    await expenses.delete(request.params.id.toLowerCase());
+    return reply.code(204).send();
+  });
 
   app.get<{ Querystring: { month: string }; Reply: MonthExpensesResponse }>(
     '/expenses',

@@ -9,7 +9,8 @@ import { Notice } from '../../ui/Notice';
 import { useSession } from '../access/SessionProvider';
 import { ExpenseForm, type ExpenseValues } from './ExpenseForm';
 
-type Failure = { message: string; conflictDay?: string };
+/** `listDay` is set when saving again cannot help, and the owner should look at the list. */
+type Failure = { message: string; listDay?: string };
 
 function describeFailure(error: unknown): string {
   const status = error instanceof ApiError ? error.status : null;
@@ -42,7 +43,7 @@ export function AddExpense({ onClose, onSaved, onShowList }: AddExpenseProps) {
   const firstDay = useRef<string | null>(null);
 
   async function save(values: ExpenseValues) {
-    if (submitting.current || failure?.conflictDay) return;
+    if (submitting.current || failure?.listDay) return;
     submitting.current = true;
     setBusy(true);
     setFailure(null);
@@ -60,24 +61,26 @@ export function AddExpense({ onClose, onSaved, onShowList }: AddExpenseProps) {
             ? {
                 message:
                   'Un intento anterior ya guardó este gasto con otros datos. Revisa la lista antes de volver a agregarlo.',
-                conflictDay: firstDay.current,
+                listDay: firstDay.current,
               }
-            : { message: describeFailure(error) },
+            : error instanceof ApiError && error.status === 410
+              ? { message: 'Este gasto ya se había guardado y después se eliminó.', listDay: firstDay.current }
+              : { message: describeFailure(error) },
       );
       setBusy(false);
       submitting.current = false;
     }
   }
 
-  const conflictDay = failure?.conflictDay;
+  const listDay = failure?.listDay;
 
   return (
     <ExpenseForm title="Agregar gasto" busy={busy} onClose={onClose} onSubmit={save}>
       {(submit) => (
         <>
           {failure ? <Notice tone="error">{failure.message}</Notice> : null}
-          {conflictDay ? (
-            <Button label="Ver la lista" onPress={() => onShowList(conflictDay)} />
+          {listDay ? (
+            <Button label="Ver la lista" onPress={() => onShowList(listDay)} />
           ) : (
             <Button label="Guardar" busy={busy} onPress={submit} />
           )}

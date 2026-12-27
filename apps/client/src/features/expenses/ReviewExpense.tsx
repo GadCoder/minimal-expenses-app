@@ -1,29 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 
+import { ApiError } from '../../api/client';
+import { updateExpense } from '../../api/expenses';
 import { useOffline } from '../../offline/offlineContext';
 import type { PendingExpense } from '../../offline/types';
 import { Button } from '../../ui/Button';
-import { ExpenseRow } from '../../ui/ExpenseRow';
 import { FormDialog } from '../../ui/FormDialog';
 import { Notice } from '../../ui/Notice';
-import { colors, textStyles } from '../../ui/tokens';
-import { longDate } from './dates';
+import { colors } from '../../ui/tokens';
+import { useSession } from '../access/SessionProvider';
+import type { Outcome } from './EditExpense';
 import { ExpenseForm, type ExpenseValues } from './ExpenseForm';
-import { formatAmount } from './money';
+import { describeSaveFailure } from './failures';
 
 const TITLE = 'Gasto sin sincronizar';
 
 type ReviewExpenseProps = {
   id: string;
-  onClose: () => void;
+  onClose: (outcome?: Outcome) => void;
+  /** The saved version was replaced. `day` is in the month to show. */
+  onDone: (day: string) => void;
   /** Leaves for the list of the month that holds `day`. */
   onShowList: (day: string) => void;
 };
 
-/** Corrects or discards an expense that is still on the device (Android). */
-export function ReviewExpense({ id, onClose, onShowList }: ReviewExpenseProps) {
+/**
+ * Corrects or discards an expense that is still on the device (Android). After a conflict, the
+ * correction can replace the saved version.
+ */
+export function ReviewExpense({ id, onClose, onDone, onShowList }: ReviewExpenseProps) {
   const offline = useOffline()!;
+  const { authorized } = useSession();
+  const [gone, setGone] = useState(false);
+  // A request to replace the saved version was sent.
+  const attempted = useRef(false);
   const [expense, setExpense] = useState<PendingExpense | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
@@ -77,6 +88,37 @@ export function ReviewExpense({ id, onClose, onShowList }: ReviewExpenseProps) {
       'No se pudieron guardar los cambios en este dispositivo. Inténtalo de nuevo.',
     );
 
+  async function replace(values: ExpenseValues) {
+    if (submitting.current || gone) return;
+    submitting.current = true;
+    setBusy(true);
+    setFailure(null);
+    const copy = { id, ...values };
+    const fail = (message: string | null) => {
+      setFailure(message);
+      setBusy(false);
+      submitting.current = false;
+    };
+    try {
+      // Kept on the device first, so the correction survives a failure or a closed app.
+      await offline.revise(copy);
+    } catch {
+      return fail('No se pudieron guardar los cambios en este dispositivo. Inténtalo de nuevo.');
+    }
+    attempted.current = true;
+    try {
+      await authorized((token) => updateExpense(id, values, token));
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : null;
+      if (status !== 404) return fail(describeSaveFailure(status));
+      setGone(true);
+      return fail(null);
+    }
+    // If this fails, the copy now matches the saved expense, and the list removes it.
+    await offline.remove(copy).catch(() => {});
+    onDone(values.spentOn);
+  }
+
   function confirmDiscard(done: () => void) {
     Alert.alert('¿Descartar este gasto?', 'Se borrará de este dispositivo y no se puede deshacer.', [
       { text: 'Cancelar', style: 'cancel' },
@@ -95,36 +137,56 @@ export function ReviewExpense({ id, onClose, onShowList }: ReviewExpenseProps) {
     // Reading takes an instant, so a dialog only appears while there is something to wait for.
     if (!waiting && !failure) return null;
     return (
-      <FormDialog title={TITLE} busy={false} onClose={onClose} initialFocus={noFocus}>
+      <FormDialog title={TITLE} busy={false} onClose={() => onClose()} initialFocus={noFocus}>
         {notice ?? <ActivityIndicator accessibilityLabel="Esperando a que termine el envío" color={colors.accent} />}
       </FormDialog>
     );
   }
 
   if (expense.rejection === 'conflict') {
+    const discard = (
+      <Button
+        label="Descartar copia y ver la lista"
+        variant={gone ? 'primary' : 'secondary'}
+        disabled={busy}
+        onPress={() => confirmDiscard(() => onShowList(expense.spentOn))}
+      />
+    );
     return (
-      <FormDialog title={TITLE} busy={busy} onClose={onClose} initialFocus={noFocus}>
-        <Notice tone="error">
-          Una versión anterior de este gasto ya se guardó, así que esta copia no se puede enviar. Revisa la lista del
-          mes antes de volver a agregarlo.
-        </Notice>
-        <View>
-          <Text style={[textStyles.secondary, styles.label]}>Copia en este dispositivo · {longDate(expense.spentOn)}</Text>
-          <ExpenseRow description={expense.description} amount={formatAmount(expense.amountCents)} />
-        </View>
-        {notice}
-        <Button
-          label="Descartar copia y ver la lista"
-          busy={busy}
-          onPress={() => confirmDiscard(() => onShowList(expense.spentOn))}
-        />
-        <Button label="Ver la lista" variant="secondary" onPress={() => onShowList(expense.spentOn)} />
-      </FormDialog>
+      <ExpenseForm
+        title={TITLE}
+        initial={expense}
+        busy={busy}
+        onClose={() => onClose(gone ? 'changed' : attempted.current ? 'unknown' : 'unchanged')}
+        onSubmit={(values) => void replace(values)}
+      >
+        {(submit) =>
+          gone ? (
+            <>
+              <Notice tone="error">
+                La versión guardada de este gasto se eliminó en otro lugar, así que no se puede reemplazar.
+              </Notice>
+              {notice}
+              {discard}
+            </>
+          ) : (
+            <>
+              <Notice tone="info">
+                Una versión anterior de este gasto ya se guardó. Puedes reemplazarla con tu corrección, lo que necesita
+                conexión, o descartar esta copia.
+              </Notice>
+              {notice}
+              <Button label="Guardar mi corrección" busy={busy} onPress={submit} />
+              {discard}
+            </>
+          )
+        }
+      </ExpenseForm>
     );
   }
 
   return (
-    <ExpenseForm title={TITLE} initial={expense} busy={busy} onClose={onClose} onSubmit={save}>
+    <ExpenseForm title={TITLE} initial={expense} busy={busy} onClose={() => onClose()} onSubmit={save}>
       {(submit) => (
         <>
           {expense.rejection === 'invalid' ? (
@@ -132,13 +194,9 @@ export function ReviewExpense({ id, onClose, onShowList }: ReviewExpenseProps) {
           ) : null}
           {notice}
           <Button label="Guardar cambios" busy={busy} onPress={submit} />
-          <Button label="Descartar" variant="secondary" onPress={() => confirmDiscard(onClose)} />
+          <Button label="Descartar" variant="secondary" onPress={() => confirmDiscard(() => onClose())} />
         </>
       )}
     </ExpenseForm>
   );
 }
-
-const styles = StyleSheet.create({
-  label: { color: colors.textMuted },
-});

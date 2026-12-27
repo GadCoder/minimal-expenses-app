@@ -22,13 +22,17 @@ export type ErrorResponse = {
   message: string;
 };
 
-export type CreateExpenseRequest = {
-  /** A UUID chosen by the client, so a repeated request creates one expense. */
-  id: string;
+/** The fields the owner chooses. An update replaces all of them. */
+export type UpdateExpenseRequest = {
   amountCents: number;
   description: string;
   /** A calendar day as YYYY-MM-DD. */
   spentOn: string;
+};
+
+export type CreateExpenseRequest = UpdateExpenseRequest & {
+  /** A UUID chosen by the client, so a repeated request creates one expense. */
+  id: string;
 };
 
 export type Expense = CreateExpenseRequest & {

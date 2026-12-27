@@ -7,6 +7,7 @@ import type { PendingExpense, Rejection } from './types';
 
 export type SendFailure =
   | { type: 'rejected'; reason: Rejection }
+  | { type: 'deleted' }
   | { type: 'unauthorized' }
   | { type: 'retry'; afterMs?: number };
 
@@ -15,6 +16,7 @@ export function classifyFailure(error: unknown): SendFailure {
   const { status, retryAfterSeconds } = (error ?? {}) as { status?: unknown; retryAfterSeconds?: number };
   if (status === 400) return { type: 'rejected', reason: 'invalid' };
   if (status === 409) return { type: 'rejected', reason: 'conflict' };
+  if (status === 410) return { type: 'deleted' };
   if (status === 401) return { type: 'unauthorized' };
   return { type: 'retry', afterMs: retryAfterSeconds === undefined ? undefined : retryAfterSeconds * 1000 };
 }
@@ -30,13 +32,21 @@ type SyncOptions = {
   /** The stored expenses changed. */
   onChange: () => void;
   onConfirmed: (expense: Expense) => void;
+  /** The API says an expense that was pending has been deleted. */
+  onDeleted: () => void;
   /** Runs a callback later and returns a way to cancel it. */
   schedule?: (callback: () => void, ms: number) => () => void;
 };
 
 export type SyncRunner = ReturnType<typeof createSyncRunner>;
 
-export function createSyncRunner({ store, onChange, onConfirmed, schedule = scheduleTimeout }: SyncOptions) {
+export function createSyncRunner({
+  store,
+  onChange,
+  onConfirmed,
+  onDeleted,
+  schedule = scheduleTimeout,
+}: SyncOptions) {
   // Undefined while there is no session. The epoch changes with every new or ended one.
   let send: Send | undefined;
   let epoch = 0;
@@ -74,6 +84,14 @@ export function createSyncRunner({ store, onChange, onConfirmed, schedule = sche
           saved = await send(expense);
         } catch (error) {
           const failure = classifyFailure(error);
+          if (failure.type === 'deleted') {
+            // Only the owner deletes, so the copy goes too. A newer correction stays and is
+            // removed when it gets the same answer.
+            await pending.confirm(expense);
+            onDeleted();
+            onChange();
+            continue;
+          }
           if (failure.type !== 'rejected') return failure;
           await pending.reject(expense, failure.reason);
           onChange();

@@ -14,6 +14,7 @@ import { colors, contentWidth, fonts, spacing, textStyles } from '../../ui/token
 import { CatMascot } from '../access/CatMascot';
 import { useSession } from '../access/SessionProvider';
 import { AddExpense } from './AddExpense';
+import { EditExpense, type Outcome } from './EditExpense';
 import { dayLabel, monthName, monthOf, shiftMonth, toDateString } from './dates';
 import { formatAmount } from './money';
 import { type MonthRow, type MonthView, monthView } from './monthView';
@@ -25,10 +26,12 @@ const isWeb = Platform.OS === 'web';
 export function ExpensesScreen() {
   const { signOut } = useSession();
   const [month, setMonth] = useState(() => monthOf(toDateString(new Date())));
-  const { state, reload } = useMonthExpenses(month);
-  const offline = useOffline();
   const [adding, setAdding] = useState(false);
+  // The synchronized expense as it was listed when its form opened.
+  const [editing, setEditing] = useState<MonthRow | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const { state, reload, forget } = useMonthExpenses(month, reviewing !== null);
+  const offline = useOffline();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -60,9 +63,22 @@ export function ExpensesScreen() {
   // Closes the form on a freshly loaded month. Changing the month loads it too.
   function showMonth(target: string) {
     setAdding(false);
+    setEditing(null);
     setReviewing(null);
     if (target === month) void reload(month);
     else setMonth(target);
+  }
+
+  // Leaves a form that may have changed saved expenses, without showing outdated ones.
+  function closeForm(outcome: Outcome = 'unchanged') {
+    // Without knowing, the month stays visible until it loads again, which may fail.
+    if (outcome !== 'unchanged') forget(outcome === 'unknown' ? month : undefined);
+    showMonth(month);
+  }
+
+  function showSaved(day: string) {
+    forget();
+    showMonth(monthOf(day));
   }
 
   const { data, failed, loading } = state;
@@ -140,7 +156,7 @@ export function ExpensesScreen() {
               {isWeb ? addButton : null}
             </EmptyState>
           ) : data || hasRows ? (
-            <MonthList view={view} onReview={setReviewing} />
+            <MonthList view={view} onEdit={setEditing} onReview={setReviewing} />
           ) : null}
         </View>
       </ScrollView>
@@ -156,11 +172,14 @@ export function ExpensesScreen() {
         />
       ) : null}
 
+      {editing ? <EditExpense expense={editing} onClose={closeForm} onDone={showSaved} /> : null}
+
       {reviewing ? (
         <ReviewExpense
           id={reviewing}
           // A discarded expense may still have been saved, so closing reloads the list.
-          onClose={() => showMonth(month)}
+          onClose={closeForm}
+          onDone={showSaved}
           onShowList={(day) => showMonth(monthOf(day))}
         />
       ) : null}
@@ -173,18 +192,32 @@ const STATUSES = {
   rejected: { label: 'No se pudo sincronizar · Revisar', tone: 'error' },
 } as const;
 
-function MonthList({ view, onReview }: { view: MonthView; onReview: (id: string) => void }) {
+type MonthListProps = {
+  view: MonthView;
+  onEdit: (row: MonthRow) => void;
+  onReview: (id: string) => void;
+};
+
+function MonthList({ view, onEdit, onReview }: MonthListProps) {
   const today = toDateString(new Date());
   const { days, totalCents, pendingCount, pendingCents } = view;
-  const row = ({ key, id, description, amountCents, local }: MonthRow) => (
-    <ExpenseRow
-      key={key}
-      description={description}
-      amount={formatAmount(amountCents)}
-      status={local && STATUSES[local]}
-      onPress={local && (() => onReview(id))}
-    />
-  );
+  const row = (item: MonthRow) => {
+    const { key, id, description, amountCents, local } = item;
+    const amount = formatAmount(amountCents);
+    const status = local && STATUSES[local];
+    return (
+      <ExpenseRow
+        key={key}
+        description={description}
+        amount={amount}
+        status={status}
+        accessibilityLabel={
+          status ? `Revisar ${description}, ${amount}. ${status.label}` : `Editar ${description}, ${amount}`
+        }
+        onPress={() => (local ? onReview(id) : onEdit(item))}
+      />
+    );
+  };
 
   return (
     <>
@@ -243,7 +276,7 @@ const styles = StyleSheet.create({
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   month: { flex: 1, textAlign: 'center' },
   total: { fontVariant: ['tabular-nums'] },
-  day: { fontFamily: fonts.semibold, paddingTop: spacing.sm },
+  day: { fontFamily: fonts.semibold, paddingTop: spacing.sm, paddingBottom: spacing.xs },
   loading: { paddingVertical: spacing.lg },
   footer: { padding: spacing.md, borderTopWidth: 1, borderTopColor: colors.divider },
 });

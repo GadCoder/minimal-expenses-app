@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, radius, spacing, textStyles } from './tokens';
 
@@ -9,9 +9,11 @@ type ExpenseRowProps = {
   /** Why the expense is not synchronized yet. The text carries the meaning, not only the color. */
   status?: { label: string; tone: 'warning' | 'error' };
   onPress?: () => void;
+  /** What a screen reader says about a row that opens. */
+  accessibilityLabel?: string;
 };
 
-export function ExpenseRow({ description, amount, status, onPress }: ExpenseRowProps) {
+export function ExpenseRow({ description, amount, status, onPress, accessibilityLabel }: ExpenseRowProps) {
   const content = (
     <>
       <View style={styles.description}>
@@ -25,7 +27,12 @@ export function ExpenseRow({ description, amount, status, onPress }: ExpenseRowP
   );
 
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, Platform.OS === 'web' && styles.focusRoom, pressed && styles.pressed]}
+    >
       {content}
     </Pressable>
   ) : (
@@ -42,6 +49,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.divider,
   },
+  // Keeps the web focus ring off the text, without moving the text.
+  focusRoom: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm },
   pressed: { backgroundColor: colors.surfaceMuted },
   // Long words must wrap instead of pushing the amount off the screen.
   description: { flex: 1, minWidth: 0, gap: spacing.xs },

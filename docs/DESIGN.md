@@ -53,6 +53,8 @@ Show the month, its total, and expenses grouped by date, with amounts aligned to
 - **Pending sync (Android):** label the row and let the owner open it to make corrections. Exclude pending expenses from the monthly total and show their count and amount separately.
 - **Rejected by the API (Android):** label the row as not synchronized and let the owner review it.
 
+Every row opens: a synchronized expense to edit it, and one on the device to correct or review it.
+
 ## Add expense
 
 Open a dialog on web and a full screen on Android. Focus the amount first, followed by description and date, which defaults to today. The first workflow uses PEN and cash without showing selectors for them.
@@ -60,3 +62,12 @@ Open a dialog on web and a full screen on Android. Focus the amount first, follo
 - **Validation error:** show the message below the field.
 - **Save error (web):** keep the entered values and retry with the same expense ID.
 - **Android:** store the expense on the device and close the form, with or without a connection. The row's pending label confirms that it is stored. Do not present being offline as an error.
+
+## Edit and delete expense
+
+Use the add form, filled with the expense and titled "Editar gasto", with "Guardar cambios" and a secondary "Eliminar".
+
+- **Delete:** confirm first, naming the expense and its amount. Android uses a native alert and the web an in-page dialog, with a red button for the destructive choice.
+- **No connection:** keep the form and its values, and say that a connection is needed.
+- **Deleted elsewhere:** say so and offer to return to the list.
+- **Conflict (Android):** show the local correction in the form, to replace the saved version or discard the copy.
