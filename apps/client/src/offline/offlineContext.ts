@@ -1,4 +1,4 @@
-import type { Category, Expense } from '@expenses/contracts';
+import type { Card, Category, Expense } from '@expenses/contracts';
 import { createContext, use } from 'react';
 
 import type { LocalExpense, PendingExpense } from './types';
@@ -22,6 +22,9 @@ export type Offline = {
   /** The categories kept on the device, or null if none were downloaded yet. */
   readCategories: () => Promise<Category[] | null>;
   saveCategories: (categories: Category[]) => Promise<void>;
+  /** The cards kept on the device, or null if none were downloaded yet. */
+  readCards: () => Promise<Card[] | null>;
+  saveCards: (cards: Card[]) => Promise<void>;
   hold: (id: string) => { waiting: boolean; ready: Promise<void>; release: () => void };
   subscribeConfirmed: (listener: (expense: Expense) => void) => () => void;
   /** Reports pending expenses that turned out to be deleted. */

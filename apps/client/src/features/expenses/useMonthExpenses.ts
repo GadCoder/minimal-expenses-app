@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { getMonthExpenses } from '../../api/expenses';
 import { useOffline } from '../../offline/offlineContext';
 import { useSession } from '../access/SessionProvider';
+import { useCards } from '../cards/CardsProvider';
 import { monthOf } from './dates';
 import { savedCopies, withConfirmed } from './monthView';
 import { createRequestTracker } from './requestTracker';
@@ -103,6 +104,16 @@ export function useMonthExpenses(month: string, keepCopies = false) {
     seenReconnections.current = reconnections;
     void load(month);
   }, [reconnections, month, load]);
+
+  // A changed card moves the payment dates of any month, which only the API computes.
+  const { revision } = useCards();
+  const seenRevision = useRef(revision);
+  useEffect(() => {
+    if (seenRevision.current === revision) return;
+    seenRevision.current = revision;
+    forget(month);
+    void load(month);
+  }, [revision, month, forget, load]);
 
   const state = months[month] ?? INITIAL;
 

@@ -64,7 +64,14 @@ describe('creation', () => {
     assert.equal(response.statusCode, 201);
     assert.equal(response.headers['cache-control'], 'no-store');
     const { createdAt, ...stored } = response.json();
-    assert.deepEqual(stored, { ...body, categoryId: null, currency: 'PEN', paymentMethod: 'cash' });
+    assert.deepEqual(stored, {
+      ...body,
+      categoryId: null,
+      cardId: null,
+      currency: 'PEN',
+      paymentMethod: 'cash',
+      paymentDate: null,
+    });
     assert.ok(Math.abs(Date.parse(createdAt) - Date.now()) < 60_000);
 
     const [row] = await rows();

@@ -57,11 +57,15 @@ Place Add expense in the header on web and in a fixed footer on Android.
 - **Pending sync (Android):** label the row and let the owner open it to make corrections. Exclude pending expenses from the monthly total and show their count and amount separately.
 - **Rejected by the API (Android):** label the row as not synchronized and let the owner review it.
 
+A card purchase also shows, on the category's line, the brand icon with the last four digits (or the name) and "Se paga el 5 feb", with the year when it differs from the purchase's. Pending purchases show the card but no payment date, and direct payments show nothing extra.
+
 Every row opens: a synchronized expense to edit it, and one on the device to correct or review it.
 
 ## Add expense
 
-Open a dialog on web and a full screen on Android. Focus the amount first; inside its field, a segmented control offers S/ and US$, starting in soles for a new expense. The field's label and errors name the chosen currency, and choosing one keeps the keyboard open. Then come the description and the date, which defaults to today. Then offer the optional category as wrapping choices, with "Sin categoría" to clear it. Both choices are radio buttons for keyboards and screen readers. An expense keeps a deleted category, shown as selected and marked "(eliminada)", until the owner changes it. The first workflow uses cash without showing a selector for it.
+Open a dialog on web and a full screen on Android. Focus the amount first; inside its field, a segmented control offers S/ and US$, starting in soles for a new expense. The field's label and errors name the chosen currency, and choosing one keeps the keyboard open. Then come the description and the date, which defaults to today. Then offer the optional category as wrapping choices, with "Sin categoría" to clear it. Both choices are radio buttons for keyboards and screen readers. An expense keeps a deleted category, shown as selected and marked "(eliminada)", until the owner changes it. With cards, a "Forma de pago" choice follows: "Efectivo / Yape / Plin", selected by default, and one choice per card with its brand icon, name and digits. Without cards it is left out. A deleted card is handled like a deleted category.
+
+Forms focus their first field, and on Android the keyboard opens with it.
 
 - **Validation error:** show the message below the field.
 - **Save error (web):** keep the entered values and retry with the same expense ID.
@@ -79,3 +83,9 @@ Use the add form, filled with the expense and titled "Editar gasto", with "Guard
 ## Categories
 
 Reached from the menu. A field adds a category, and each row offers "Renombrar", in the form dialog, and "Eliminar", after a confirmation that says expenses keep the category. Every change needs a connection; a failure keeps the typed text.
+
+## Cards
+
+Reached from the menu. Each row shows the brand icon, name, digits, closing day and payment day, and offers "Editar" and "Eliminar". "Agregar tarjeta" and "Editar" open a form dialog with the name, the brand as choices with icons, the optional last four digits, and both days, each with a short explanation. Deleting asks first and says that expenses keep the card. Every change needs a connection; a failure keeps the typed values.
+
+Brand icons are small card drawings in the brand's colors, always next to text; other brands use a plain gray card.

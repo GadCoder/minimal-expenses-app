@@ -9,9 +9,10 @@ export type LocalExpense = CreateExpenseRequest & { currency: Currency };
 /** An expense stored on the device that the API has not confirmed. */
 export type PendingExpense = LocalExpense & {
   categoryId: string | null;
+  cardId: string | null;
   createdAt: string;
   status: 'pending' | 'rejected';
   rejection: Rejection | null;
 };
 
-export type NewPendingExpense = LocalExpense & { categoryId: string | null; createdAt: string };
+export type NewPendingExpense = LocalExpense & { categoryId: string | null; cardId: string | null; createdAt: string };

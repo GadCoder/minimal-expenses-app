@@ -1,11 +1,15 @@
+import type { CardBrand } from '@expenses/contracts';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CardBrandIcon } from './CardBrandIcon';
 import { colors, fonts, radius, spacing, textStyles } from './tokens';
 
 type ExpenseRowProps = {
   description: string;
   /** The category's name, or that there is none. Left out while the name is unknown. */
   category?: string;
+  /** For card purchases: the card, and when it is paid if known. */
+  payment?: { brand: CardBrand | null; label: string; due?: string };
   /** Already formatted. */
   amount: string;
   /** Why the expense is not synchronized yet. The text carries the meaning, not only the color. */
@@ -15,14 +19,22 @@ type ExpenseRowProps = {
   accessibilityLabel?: string;
 };
 
-export function ExpenseRow({ description, category, amount, status, onPress, accessibilityLabel }: ExpenseRowProps) {
+export function ExpenseRow(props: ExpenseRowProps) {
+  const { description, category, payment, amount, status, onPress, accessibilityLabel } = props;
   const content = (
     <>
       <View style={styles.description}>
         <Text style={textStyles.body}>{description}</Text>
-        {category || status ? (
+        {category || payment || status ? (
           <View style={styles.details}>
             {category ? <Text style={textStyles.secondary}>{category}</Text> : null}
+            {payment ? (
+              <View style={styles.card}>
+                <CardBrandIcon brand={payment.brand} width={24} />
+                <Text style={[textStyles.secondary, styles.cardLabel]}>{payment.label}</Text>
+              </View>
+            ) : null}
+            {payment?.due ? <Text style={textStyles.secondary}>{payment.due}</Text> : null}
             {status ? (
               <Text style={[textStyles.secondary, styles.status, styles[status.tone]]}>{status.label}</Text>
             ) : null}
@@ -62,6 +74,8 @@ const styles = StyleSheet.create({
   // Long words must wrap instead of pushing the amount off the screen.
   description: { flex: 1, minWidth: 0, gap: spacing.xs },
   details: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.sm, rowGap: spacing.xs },
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '100%' },
+  cardLabel: { flexShrink: 1 },
   status: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius },
   warning: { color: colors.warning, backgroundColor: colors.warningSoft },
   error: { color: colors.error, backgroundColor: colors.errorSoft },

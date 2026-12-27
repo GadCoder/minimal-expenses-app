@@ -92,7 +92,7 @@ Exchange rates and a combined total in soles are left for the monthly forecast.
 
 ## 7. Credit cards
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Choosing:** an expense is paid with "Efectivo / Yape / Plin", the default, or with one of the owner's cards. Android offers the most recently downloaded cards offline.
 - **Managing:** a "Tarjetas" screen creates, edits, and deletes cards. A card has a name, brand with its icon, optional last four digits, closing day, and payment day. The full number is never requested or stored. Expenses keep a deleted card.

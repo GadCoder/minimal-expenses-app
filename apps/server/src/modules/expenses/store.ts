@@ -1,22 +1,31 @@
 import type { CreateExpenseRequest, Currency, Expense, UpdateExpenseRequest } from '@expenses/contracts';
 import type { Pool, PoolClient } from 'pg';
 
+import { paymentDate } from '../cards/paymentDate.js';
+
 export type ExpenseStore = ReturnType<typeof createExpenseStore>;
 
 type Row = {
   id: string;
   amount_cents: number;
   currency: Currency;
-  payment_method: 'cash';
+  payment_method: Expense['paymentMethod'];
   description: string;
   spent_on: string;
   category_id: string | null;
+  card_id: string | null;
+  // Of the card, if there is one.
+  closing_day: number | null;
+  payment_day: number | null;
   created_at: Date;
 };
 
 // The day is read as text, because pg would turn a date into a JavaScript Date in local time.
+// The card's days are read with each expense, so changing a card moves its payment dates.
 const COLUMNS = `id, amount_cents, currency, payment_method, description,
-  to_char(spent_on, 'YYYY-MM-DD') AS spent_on, category_id, created_at`;
+  to_char(spent_on, 'YYYY-MM-DD') AS spent_on, category_id, card_id,
+  (SELECT closing_day FROM cards WHERE cards.id = expenses.card_id) AS closing_day,
+  (SELECT payment_day FROM cards WHERE cards.id = expenses.card_id) AS payment_day, created_at`;
 
 const toExpense = (row: Row): Expense => ({
   id: row.id,
@@ -26,6 +35,8 @@ const toExpense = (row: Row): Expense => ({
   description: row.description,
   spentOn: row.spent_on,
   categoryId: row.category_id,
+  cardId: row.card_id,
+  paymentDate: row.card_id === null ? null : paymentDate(row.spent_on, row.closing_day!, row.payment_day!),
   createdAt: row.created_at.toISOString(),
 });
 
@@ -53,17 +64,18 @@ export function createExpenseStore(database: Pool) {
   return {
     // Returns the stored expense for the ID, which may hold other data than the given one, or
     // null if the ID was deleted. IDs must be in lower case.
-    create({ id, amountCents, currency = 'PEN', description, spentOn, categoryId = null }: CreateExpenseRequest) {
+    create(fields: CreateExpenseRequest) {
+      const { id, amountCents, currency = 'PEN', description, spentOn, categoryId = null, cardId = null } = fields;
       return lockingId(database, id, async (client) => {
         const deleted = await client.query('SELECT 1 FROM deleted_expenses WHERE id = $1', [id]);
         if (deleted.rows.length > 0) return null;
 
         const inserted = await client.query<Row>(
-          `INSERT INTO expenses (id, amount_cents, description, spent_on, category_id, currency)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO expenses (id, amount_cents, description, spent_on, category_id, currency, card_id, payment_method)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (id) DO NOTHING
            RETURNING ${COLUMNS}`,
-          [id, amountCents, description, spentOn, categoryId, currency],
+          [id, amountCents, description, spentOn, categoryId, currency, cardId, cardId === null ? 'cash' : 'card'],
         );
         if (inserted.rows[0]) return { created: true, expense: toExpense(inserted.rows[0]) };
 
@@ -72,16 +84,29 @@ export function createExpenseStore(database: Pool) {
       });
     },
 
-    // Null if there is no such expense. The last write wins. An absent category or currency stays as it is.
+    // Null if there is no such expense. The last write wins. An absent category, card or currency stays as it is.
     async update(id: string, fields: UpdateExpenseRequest): Promise<Expense | null> {
-      const { amountCents, currency, description, spentOn, categoryId } = fields;
+      const { amountCents, currency, description, spentOn, categoryId, cardId } = fields;
       const { rows } = await database.query<Row>(
         `UPDATE expenses SET amount_cents = $2, description = $3, spent_on = $4,
            category_id = CASE WHEN $5::boolean THEN $6::uuid ELSE category_id END,
-           currency = COALESCE($7, currency)
+           currency = COALESCE($7, currency),
+           card_id = CASE WHEN $8::boolean THEN $9::uuid ELSE card_id END,
+           payment_method = CASE
+             WHEN NOT $8::boolean THEN payment_method WHEN $9::uuid IS NULL THEN 'cash' ELSE 'card' END
          WHERE id = $1
          RETURNING ${COLUMNS}`,
-        [id, amountCents, description, spentOn, categoryId !== undefined, categoryId ?? null, currency ?? null],
+        [
+          id,
+          amountCents,
+          description,
+          spentOn,
+          categoryId !== undefined,
+          categoryId ?? null,
+          currency ?? null,
+          cardId !== undefined,
+          cardId ?? null,
+        ],
       );
       return rows[0] ? toExpense(rows[0]) : null;
     },

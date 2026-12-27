@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Modal } from 'react-native';
 
 import type { FormDialogProps } from './formDialogProps';
@@ -9,6 +10,8 @@ export function FormDialog({ title, busy, onClose, initialFocus, children }: For
   const close = () => {
     if (!busy) onClose();
   };
+  const focusing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(focusing.current), []);
 
   return (
     <Modal
@@ -16,7 +19,11 @@ export function FormDialog({ title, busy, onClose, initialFocus, children }: For
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={close}
-      onShow={() => initialFocus.current?.focus()}
+      // At once, Android moves the focus but ignores the keyboard, because the modal's window
+      // does not have it yet.
+      onShow={() => {
+        focusing.current = setTimeout(() => initialFocus.current?.focus(), 100);
+      }}
     >
       <Screen>
         <FormHeader title={title} onCancel={close} />

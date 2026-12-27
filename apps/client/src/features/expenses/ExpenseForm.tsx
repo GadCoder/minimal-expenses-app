@@ -10,13 +10,18 @@ import { CurrencyChoice } from './CurrencyChoice';
 import { DateField } from './DateField';
 import { fromDateString, toDateString } from './dates';
 import { amountText, CURRENCY_SYMBOLS, parseAmount } from './money';
+import { PaymentField } from './PaymentField';
 
 const MAX_DESCRIPTION_LENGTH = 200;
 
 type Errors = { amount?: string; description?: string; date?: string };
 
-/** The form always says the currency, and which category or null for none. */
-export type ExpenseValues = UpdateExpenseRequest & { currency: Currency; categoryId: string | null };
+/** The form always says the currency, and which category and card, or null for none. */
+export type ExpenseValues = UpdateExpenseRequest & {
+  currency: Currency;
+  categoryId: string | null;
+  cardId: string | null;
+};
 
 type ExpenseFormProps = {
   title: string;
@@ -37,6 +42,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
   const [description, setDescription] = useState(initial?.description ?? '');
   const [date, setDate] = useState(() => initial?.spentOn ?? toDateString(new Date()));
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? null);
+  const [cardId, setCardId] = useState(initial?.cardId ?? null);
   const [errors, setErrors] = useState<Errors>({});
   const amountInput = useRef<TextInputInstance>(null);
   const descriptionInput = useRef<TextInputInstance>(null);
@@ -55,7 +61,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
     };
     setErrors(found);
     if (!('cents' in parsed) || found.description || found.date) return;
-    onSubmit({ amountCents: parsed.cents, currency, description: text, spentOn: date, categoryId });
+    onSubmit({ amountCents: parsed.cents, currency, description: text, spentOn: date, categoryId, cardId });
   }
 
   function changeCurrency(next: Currency) {
@@ -116,6 +122,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
         onChange={setCategoryId}
         onSubmit={submit}
       />
+      <PaymentField initial={initial?.cardId ?? null} value={cardId} onChange={setCardId} onSubmit={submit} />
       {children(submit)}
     </FormDialog>
   );

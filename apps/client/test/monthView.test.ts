@@ -15,7 +15,9 @@ const synced = (id: string, spentOn: string, amountCents: number, hour = 10): Ex
   categoryId: null,
   createdAt: `${spentOn}T${hour}:00:00.000Z`,
   currency: 'PEN',
+  cardId: null,
   paymentMethod: 'cash',
+  paymentDate: null,
 });
 
 const dollars = <T extends { currency: string }>(expense: T) => ({ ...expense, currency: 'USD' as const });
@@ -26,6 +28,7 @@ const local = (id: string, spentOn: string, amountCents: number, rejected = fals
   amountCents,
   description: id,
   categoryId: null,
+  cardId: null,
   currency: 'PEN',
   createdAt: `${spentOn}T11:00:00.000Z`,
   status: rejected ? 'rejected' : 'pending',

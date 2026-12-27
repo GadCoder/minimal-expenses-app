@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Category, Expense, MonthExpensesResponse } from '@expenses/contracts';
 
-import { createCategoryList, type CategoriesState, withCategory, withDeleted } from '../src/features/categories/categoryList';
+import { createKeptList, type KeptState, withDeleted, withItem } from '../src/features/keptList';
 import { describeNameFailure, describeRemoveFailure, nameError } from '../src/features/categories/failures';
 import { categoryName, categoryOptions } from '../src/features/categories/options';
 import { isUnchanged } from '../src/features/expenses/failures';
@@ -24,7 +24,9 @@ const expense = (id: string, amountCents: number, categoryId: string | null): Ex
   spentOn: '2026-12-26',
   createdAt: '2026-12-26T10:00:00.000Z',
   currency: 'PEN',
+  cardId: null,
   paymentMethod: 'cash',
+  paymentDate: null,
 });
 
 test('sums each category, highest first, including deleted ones and none', () => {
@@ -157,8 +159,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup(kept: Category[] | null = null) {
   const downloads: ReturnType<typeof deferred<Category[]>>[] = [];
   const written: Category[][] = [];
-  let state!: CategoriesState;
-  const list = createCategoryList({
+  let state!: KeptState<Category>;
+  const list = createKeptList<Category>({
     download: () => {
       downloads.push(deferred<Category[]>());
       return downloads.at(-1)!.promise;
@@ -175,7 +177,7 @@ test('shows the kept categories, and keeps them when a download fails', async ()
   const reload = list.reload();
   downloads[0]!.reject(new Error('offline'));
   await reload;
-  assert.deepEqual(state(), { categories: [food], loading: false, failed: true });
+  assert.deepEqual(state(), { items: [food], loading: false, failed: true });
   assert.deepEqual(written, []);
 });
 
@@ -186,7 +188,7 @@ test('replaces the kept categories with each download, unless it arrived first',
   await reload;
   await list.restore();
   await settle();
-  assert.deepEqual(state().categories, [home]);
+  assert.deepEqual(state().items, [home]);
   assert.deepEqual(written, [[home]]);
 });
 
@@ -197,16 +199,16 @@ test('ignores a download that started before a change', async () => {
   await first;
 
   const late = list.reload();
-  await list.change(async () => ({ ...food, name: 'Alimentos' }), withCategory);
+  await list.change(async () => ({ ...food, name: 'Alimentos' }), withItem);
   downloads[1]!.resolve([home, food]);
   await late;
-  assert.deepEqual(state().categories, [home, { ...food, name: 'Alimentos' }]);
+  assert.deepEqual(state().items, [home, { ...food, name: 'Alimentos' }]);
 
   // The change downloads again, and that answer does count.
   downloads[2]!.resolve([{ ...food, name: 'Alimentos' }, home]);
   await settle();
-  assert.deepEqual(state().categories, [{ ...food, name: 'Alimentos' }, home]);
-  assert.deepEqual(written.at(-1), state().categories);
+  assert.deepEqual(state().items, [{ ...food, name: 'Alimentos' }, home]);
+  assert.deepEqual(written.at(-1), state().items);
   assert.equal(state().loading, false);
 });
 
@@ -226,7 +228,7 @@ test('ignores a download that started while a change was in flight', async () =>
   await change;
   downloads[1]!.resolve([food]);
   await during;
-  assert.deepEqual(state().categories, [{ ...food, deleted: true }]);
+  assert.deepEqual(state().items, [{ ...food, deleted: true }]);
 });
 
 test('downloads again after a change fails', async () => {
@@ -241,5 +243,5 @@ test('downloads again after a change fails', async () => {
   );
   downloads[0]!.resolve([old]);
   await settle();
-  assert.deepEqual(state().categories, [old]);
+  assert.deepEqual(state().items, [old]);
 });

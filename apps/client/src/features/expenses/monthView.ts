@@ -16,6 +16,9 @@ export type MonthRow = {
   description: string;
   spentOn: string;
   categoryId: string | null;
+  cardId: string | null;
+  /** Only known for synchronized card purchases, since the API computes it. */
+  paymentDate?: string | null;
   createdAt: string;
   /** Missing for synchronized expenses. */
   local?: PendingExpense['status'];

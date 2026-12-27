@@ -18,6 +18,7 @@ const expense = (number: number, amountCents = 100) => ({
   description: `Gasto ${number}`,
   spentOn: '2026-12-26',
   categoryId: null as string | null,
+  cardId: null as string | null,
   createdAt: `2026-12-26T10:00:0${number}.000Z`,
 });
 
@@ -27,9 +28,11 @@ const saved = (sent: PendingExpense): Expense => ({
   description: sent.description,
   spentOn: sent.spentOn,
   categoryId: sent.categoryId,
+  cardId: sent.cardId,
   createdAt: sent.createdAt,
   currency: sent.currency,
-  paymentMethod: 'cash',
+  paymentMethod: sent.cardId ? 'card' : 'cash',
+  paymentDate: sent.cardId ? '2027-01-05' : null,
 });
 
 /** Behaves like the API: one expense per ID, and 409 for other data. */

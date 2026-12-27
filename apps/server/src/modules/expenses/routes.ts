@@ -2,6 +2,7 @@ import type { CreateExpenseRequest, Expense, MonthExpensesResponse, UpdateExpens
 import type { FastifyPluginAsync, preValidationAsyncHookHandler } from 'fastify';
 
 import { idParams, uuid } from '../../schemas.js';
+import type { CardStore } from '../cards/store.js';
 import type { CategoryStore } from '../categories/store.js';
 import type { ExpenseStore } from './store.js';
 
@@ -16,6 +17,8 @@ const expenseFields = {
   spentOn: { type: 'string', format: 'date', pattern: '^(?!0000)' },
   // Optional. In an update, leaving it out keeps the current category and null removes it.
   categoryId: { type: ['string', 'null'], pattern: uuid.pattern },
+  // Optional. In an update, leaving it out keeps the current card and null means direct payment.
+  cardId: { type: ['string', 'null'], pattern: uuid.pattern },
 } as const;
 
 const createBody = {
@@ -52,7 +55,7 @@ const checkTypes =
       typeof body.spentOn !== 'string' ||
       strings.some((name) => typeof body[name] !== 'string') ||
       (body.currency !== undefined && typeof body.currency !== 'string') ||
-      (body.categoryId !== undefined && body.categoryId !== null && typeof body.categoryId !== 'string')
+      [body.categoryId, body.cardId].some((id) => id !== undefined && id !== null && typeof id !== 'string')
     ) {
       return reply.code(400).send({ message: 'Invalid request' });
     }
@@ -62,9 +65,10 @@ const checkTypes =
 // Larger than any valid expense.
 const BODY_LIMIT = 8 * 1024;
 
-type ExpenseRoutesOptions = { expenses: ExpenseStore; categories: CategoryStore };
+type ExpenseRoutesOptions = { expenses: ExpenseStore; categories: CategoryStore; cards: CardStore };
 
-export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (app, { expenses, categories }) => {
+export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (app, options) => {
+  const { expenses, categories, cards } = options;
   app.addHook('onSend', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
@@ -77,11 +81,13 @@ export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (ap
       const id = request.body.id.toLowerCase();
       const currency = request.body.currency ?? 'PEN';
       const categoryId = request.body.categoryId?.toLowerCase() ?? null;
-      // A deleted category is accepted, because a pending expense may have it.
+      const cardId = request.body.cardId?.toLowerCase() ?? null;
+      // A deleted category or card is accepted, because a pending expense may have it.
       if (categoryId && !(await categories.exists(categoryId))) {
         return reply.code(400).send({ message: 'Unknown category' });
       }
-      const result = await expenses.create({ id, amountCents, currency, description, spentOn, categoryId });
+      if (cardId && !(await cards.exists(cardId))) return reply.code(400).send({ message: 'Unknown card' });
+      const result = await expenses.create({ id, amountCents, currency, description, spentOn, categoryId, cardId });
       if (!result) return reply.code(410).send({ message: 'This expense was deleted' });
       const { created, expense } = result;
       if (created) return reply.code(201).send(expense);
@@ -91,7 +97,8 @@ export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (ap
         expense.currency === currency &&
         expense.description === description &&
         expense.spentOn === spentOn &&
-        expense.categoryId === categoryId;
+        expense.categoryId === categoryId &&
+        expense.cardId === cardId;
       return same ? expense : reply.code(409).send({ message: 'This ID belongs to another expense' });
     },
   );
@@ -104,7 +111,9 @@ export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (ap
       if (categoryId && !(await categories.exists(categoryId))) {
         return reply.code(400).send({ message: 'Unknown category' });
       }
-      const expense = await expenses.update(request.params.id.toLowerCase(), { ...request.body, categoryId });
+      const cardId = request.body.cardId && request.body.cardId.toLowerCase();
+      if (cardId && !(await cards.exists(cardId))) return reply.code(400).send({ message: 'Unknown card' });
+      const expense = await expenses.update(request.params.id.toLowerCase(), { ...request.body, categoryId, cardId });
       return expense ?? reply.code(404).send({ message: 'Expense not found' });
     },
   );

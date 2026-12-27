@@ -1,6 +1,6 @@
-// Storage for pending expenses and the downloaded categories. The SQL runs on a minimal
+// Storage for pending expenses and the downloaded categories and cards. The SQL runs on a minimal
 // database interface, so tests can use it with Node's SQLite. Tokens are never stored here.
-import type { Category } from '@expenses/contracts';
+import type { Card, Category } from '@expenses/contracts';
 
 import type { LocalExpense, NewPendingExpense, PendingExpense, Rejection } from './types';
 
@@ -35,6 +35,12 @@ const MIGRATIONS = [
    ) STRICT;`,
   // Expenses that were already pending are in soles.
   `ALTER TABLE pending_expenses ADD COLUMN currency TEXT NOT NULL DEFAULT 'PEN' CHECK (currency IN ('PEN', 'USD'));`,
+  // Expenses that were already pending are direct payments.
+  `ALTER TABLE pending_expenses ADD COLUMN card_id TEXT;
+   CREATE TABLE card_cache (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     cards TEXT NOT NULL
+   ) STRICT;`,
 ];
 
 async function migrate(database: Database) {
@@ -55,19 +61,21 @@ async function migrate(database: Database) {
 }
 
 const COLUMNS = `id, amount_cents AS amountCents, currency, description, spent_on AS spentOn,
-  category_id AS categoryId, created_at AS createdAt, status, rejection`;
+  category_id AS categoryId, card_id AS cardId, created_at AS createdAt, status, rejection`;
 
 // Matches a row only while it still holds the data that was sent, so the answer to an older
 // request can never remove or reject a newer correction.
-// `IS` also matches no category with no category, which `=` does not.
-const SENT = 'id = ? AND amount_cents = ? AND currency = ? AND description = ? AND spent_on = ? AND category_id IS ?';
-const sentParams = ({ id, amountCents, currency, description, spentOn, categoryId }: LocalExpense) => [
+// `IS` also matches no category or card with none, which `=` does not.
+const SENT = `id = ? AND amount_cents = ? AND currency = ? AND description = ? AND spent_on = ?
+  AND category_id IS ? AND card_id IS ?`;
+const sentParams = ({ id, amountCents, currency, description, spentOn, categoryId, cardId }: LocalExpense) => [
   id,
   amountCents,
   currency,
   description,
   spentOn,
   categoryId ?? null,
+  cardId ?? null,
 ];
 
 export async function openPendingStore(database: Database) {
@@ -83,26 +91,28 @@ export async function openPendingStore(database: Database) {
       return rows[0] ?? null;
     },
 
-    async add({ id, amountCents, currency, description, spentOn, categoryId, createdAt }: NewPendingExpense): Promise<void> {
+    async add(expense: NewPendingExpense): Promise<void> {
+      const { id, amountCents, currency, description, spentOn, categoryId, cardId, createdAt } = expense;
       // Saving a form again after a reported failure replaces what that attempt may have written.
       await database.run(
-        `INSERT INTO pending_expenses (id, amount_cents, currency, description, spent_on, category_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO pending_expenses
+           (id, amount_cents, currency, description, spent_on, category_id, card_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET amount_cents = excluded.amount_cents, currency = excluded.currency,
            description = excluded.description, spent_on = excluded.spent_on,
-           category_id = excluded.category_id, status = 'pending', rejection = NULL`,
-        [id, amountCents, currency, description, spentOn, categoryId, createdAt],
+           category_id = excluded.category_id, card_id = excluded.card_id, status = 'pending', rejection = NULL`,
+        [id, amountCents, currency, description, spentOn, categoryId, cardId, createdAt],
       );
     },
 
     /** Keeps the ID and makes the expense pending again. False if it is no longer stored. */
-    async correct({ id, amountCents, currency, description, spentOn, categoryId }: LocalExpense): Promise<boolean> {
+    async correct({ id, amountCents, currency, description, spentOn, categoryId, cardId }: LocalExpense): Promise<boolean> {
       const { changes } = await database.run(
         `UPDATE pending_expenses
-         SET amount_cents = ?, currency = ?, description = ?, spent_on = ?, category_id = ?,
+         SET amount_cents = ?, currency = ?, description = ?, spent_on = ?, category_id = ?, card_id = ?,
            status = 'pending', rejection = NULL
          WHERE id = ?`,
-        [amountCents, currency, description, spentOn, categoryId ?? null, id],
+        [amountCents, currency, description, spentOn, categoryId ?? null, cardId ?? null, id],
       );
       return changes > 0;
     },
@@ -111,11 +121,12 @@ export async function openPendingStore(database: Database) {
      * Changes a rejected expense without making it pending, so it is not sent. False if there
      * is no such expense.
      */
-    async revise({ id, amountCents, currency, description, spentOn, categoryId }: LocalExpense): Promise<boolean> {
+    async revise({ id, amountCents, currency, description, spentOn, categoryId, cardId }: LocalExpense): Promise<boolean> {
       const { changes } = await database.run(
-        `UPDATE pending_expenses SET amount_cents = ?, currency = ?, description = ?, spent_on = ?, category_id = ?
+        `UPDATE pending_expenses
+         SET amount_cents = ?, currency = ?, description = ?, spent_on = ?, category_id = ?, card_id = ?
          WHERE id = ? AND status = 'rejected'`,
-        [amountCents, currency, description, spentOn, categoryId ?? null, id],
+        [amountCents, currency, description, spentOn, categoryId ?? null, cardId ?? null, id],
       );
       return changes > 0;
     },
@@ -146,6 +157,16 @@ export async function openPendingStore(database: Database) {
       await database.run('INSERT OR REPLACE INTO category_cache (id, categories) VALUES (1, ?)', [
         JSON.stringify(categories),
       ]);
+    },
+
+    /** The last saved download, or null if there is none. */
+    async readCards(): Promise<Card[] | null> {
+      const [row] = await database.all<{ cards: string }>('SELECT cards FROM card_cache', []);
+      return row ? (JSON.parse(row.cards) as Card[]) : null;
+    },
+
+    async saveCards(cards: readonly Card[]): Promise<void> {
+      await database.run('INSERT OR REPLACE INTO card_cache (id, cards) VALUES (1, ?)', [JSON.stringify(cards)]);
     },
   };
 }
