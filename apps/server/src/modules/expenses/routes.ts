@@ -1,12 +1,9 @@
 import type { CreateExpenseRequest, Expense, MonthExpensesResponse, UpdateExpenseRequest } from '@expenses/contracts';
 import type { FastifyPluginAsync, preValidationAsyncHookHandler } from 'fastify';
 
+import { idParams, uuid } from '../../schemas.js';
+import type { CategoryStore } from '../categories/store.js';
 import type { ExpenseStore } from './store.js';
-
-const uuid = {
-  type: 'string',
-  pattern: '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
-} as const;
 
 // The rules for the fields the owner chooses, shared by creation and updates.
 const expenseFields = {
@@ -15,6 +12,8 @@ const expenseFields = {
   description: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^\\u0000\\uD800-\\uDFFF]*$' },
   // PostgreSQL has no year zero.
   spentOn: { type: 'string', format: 'date', pattern: '^(?!0000)' },
+  // Optional. In an update, leaving it out keeps the current category and null removes it.
+  categoryId: { type: ['string', 'null'], pattern: uuid.pattern },
 } as const;
 
 const createBody = {
@@ -30,8 +29,6 @@ const updateBody = {
   additionalProperties: false,
   properties: expenseFields,
 } as const;
-
-const idParams = { type: 'object', required: ['id'], properties: { id: uuid } } as const;
 
 const monthQuery = {
   type: 'object',
@@ -51,7 +48,8 @@ const checkTypes =
       typeof body?.amountCents !== 'number' ||
       typeof body.description !== 'string' ||
       typeof body.spentOn !== 'string' ||
-      strings.some((name) => typeof body[name] !== 'string')
+      strings.some((name) => typeof body[name] !== 'string') ||
+      (body.categoryId !== undefined && body.categoryId !== null && typeof body.categoryId !== 'string')
     ) {
       return reply.code(400).send({ message: 'Invalid request' });
     }
@@ -61,7 +59,9 @@ const checkTypes =
 // Larger than any valid expense.
 const BODY_LIMIT = 8 * 1024;
 
-export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = async (app, { expenses }) => {
+type ExpenseRoutesOptions = { expenses: ExpenseStore; categories: CategoryStore };
+
+export const expenseRoutes: FastifyPluginAsync<ExpenseRoutesOptions> = async (app, { expenses, categories }) => {
   app.addHook('onSend', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
@@ -72,13 +72,21 @@ export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = asy
     async (request, reply): Promise<Expense | object> => {
       const { amountCents, description, spentOn } = request.body;
       const id = request.body.id.toLowerCase();
-      const result = await expenses.create({ id, amountCents, description, spentOn });
+      const categoryId = request.body.categoryId?.toLowerCase() ?? null;
+      // A deleted category is accepted, because a pending expense may have it.
+      if (categoryId && !(await categories.exists(categoryId))) {
+        return reply.code(400).send({ message: 'Unknown category' });
+      }
+      const result = await expenses.create({ id, amountCents, description, spentOn, categoryId });
       if (!result) return reply.code(410).send({ message: 'This expense was deleted' });
       const { created, expense } = result;
       if (created) return reply.code(201).send(expense);
 
       const same =
-        expense.amountCents === amountCents && expense.description === description && expense.spentOn === spentOn;
+        expense.amountCents === amountCents &&
+        expense.description === description &&
+        expense.spentOn === spentOn &&
+        expense.categoryId === categoryId;
       return same ? expense : reply.code(409).send({ message: 'This ID belongs to another expense' });
     },
   );
@@ -87,7 +95,11 @@ export const expenseRoutes: FastifyPluginAsync<{ expenses: ExpenseStore }> = asy
     '/expenses/:id',
     { bodyLimit: BODY_LIMIT, schema: { params: idParams, body: updateBody }, preValidation: checkTypes() },
     async (request, reply): Promise<Expense | object> => {
-      const expense = await expenses.update(request.params.id.toLowerCase(), request.body);
+      const categoryId = request.body.categoryId && request.body.categoryId.toLowerCase();
+      if (categoryId && !(await categories.exists(categoryId))) {
+        return reply.code(400).send({ message: 'Unknown category' });
+      }
+      const expense = await expenses.update(request.params.id.toLowerCase(), { ...request.body, categoryId });
       return expense ?? reply.code(404).send({ message: 'Expense not found' });
     },
   );

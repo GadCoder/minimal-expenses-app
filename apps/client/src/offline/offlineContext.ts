@@ -1,4 +1,4 @@
-import type { CreateExpenseRequest, Expense } from '@expenses/contracts';
+import type { Category, CreateExpenseRequest, Expense } from '@expenses/contracts';
 import { createContext, use } from 'react';
 
 import type { PendingExpense } from './types';
@@ -19,6 +19,9 @@ export type Offline = {
   remove: (expense: CreateExpenseRequest) => Promise<void>;
   get: (id: string) => Promise<PendingExpense | null>;
   count: () => Promise<number>;
+  /** The categories kept on the device, or null if none were downloaded yet. */
+  readCategories: () => Promise<Category[] | null>;
+  saveCategories: (categories: Category[]) => Promise<void>;
   hold: (id: string) => { waiting: boolean; ready: Promise<void>; release: () => void };
   subscribeConfirmed: (listener: (expense: Expense) => void) => () => void;
   /** Reports pending expenses that turned out to be deleted. */

@@ -1,8 +1,9 @@
 // What a month shows: the synchronized expenses from the API, if known, together with the
 // ones still on the device.
-import type { Expense, MonthExpensesResponse } from '@expenses/contracts';
+import type { Category, Expense, MonthExpensesResponse } from '@expenses/contracts';
 
 import type { PendingExpense } from '../../offline/types';
+import { NO_CATEGORY } from '../categories/options';
 import { monthOf } from './dates';
 import { isUnchanged } from './failures';
 
@@ -12,6 +13,7 @@ export type MonthRow = {
   amountCents: number;
   description: string;
   spentOn: string;
+  categoryId: string | null;
   createdAt: string;
   /** Missing for synchronized expenses. */
   local?: PendingExpense['status'];
@@ -72,4 +74,35 @@ export function savedCopies(data: MonthExpensesResponse, local: readonly Pending
   return local.filter((copy) =>
     data.expenses.some((expense) => expense.id === copy.id && isUnchanged(expense, copy)),
   );
+}
+
+/** A category's share of a month. The ID is null for the expenses without one. */
+export type CategoryAmount = { id: string | null; name: string; cents: number };
+
+/**
+ * The amount of each category among the listed expenses, highest first, so they add up to their
+ * total. Empty when it would add nothing, because no expense has a category, and when one has a
+ * category that cannot be named yet.
+ */
+export function categorySummary(
+  expenses: readonly Pick<Expense, 'amountCents' | 'categoryId'>[],
+  categories: readonly Category[] | null,
+): CategoryAmount[] {
+  const totals = new Map<string | null, number>();
+  for (const { categoryId, amountCents } of expenses) {
+    totals.set(categoryId, (totals.get(categoryId) ?? 0) + amountCents);
+  }
+  const withoutCategory = totals.get(null);
+  totals.delete(null);
+  if (totals.size === 0) return [];
+
+  // In the list's alphabetical order, which the sort keeps for equal amounts.
+  const summary: CategoryAmount[] = [];
+  for (const { id, name } of categories ?? []) {
+    const cents = totals.get(id);
+    if (cents !== undefined) summary.push({ id, name, cents });
+  }
+  if (summary.length < totals.size) return [];
+  if (withoutCategory !== undefined) summary.push({ id: null, name: NO_CATEGORY, cents: withoutCategory });
+  return summary.sort((a, b) => b.cents - a.cents);
 }

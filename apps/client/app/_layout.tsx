@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { ConnectionScreen } from '../src/features/access/ConnectionScreen';
 import { SessionProvider, useSession } from '../src/features/access/SessionProvider';
+import { CategoriesProvider } from '../src/features/categories/CategoriesProvider';
 import { OfflineProvider } from '../src/offline/OfflineProvider';
 import { Screen } from '../src/ui/Screen';
 import { colors } from '../src/ui/tokens';
@@ -20,7 +21,9 @@ export default function RootLayout() {
     <SessionProvider>
       <StatusBar style="dark" />
       <OfflineProvider>
-        <RootNavigator />
+        <CategoriesProvider>
+          <RootNavigator />
+        </CategoriesProvider>
       </OfflineProvider>
     </SessionProvider>
   );
@@ -35,6 +38,7 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="categories" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="login" />

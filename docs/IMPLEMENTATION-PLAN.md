@@ -64,7 +64,7 @@ Implemented. Approved plan:
 
 ## 5. Expense categories
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Choosing:** an expense can have one category, chosen in the form used to add, edit, or correct it. It is optional, and expenses without one show as "Sin categoría".
 - **Managing:** a "Categorías" screen on web and Android creates, renames, and deletes categories. The list starts with Comida, Transporte, Casa, and Salud, in alphabetical order. Names are unique regardless of case.
