@@ -185,7 +185,8 @@ describe('creation', () => {
     const invalid = [
       { amount_cents: 0 },
       { amount_cents: 100_000_000 },
-      { currency: 'USD' },
+      { currency: 'EUR' },
+      { currency: 'usd' },
       { payment_method: 'card' },
       { description: '' },
       { description: ' x' },
@@ -213,7 +214,7 @@ describe('monthly list', () => {
   });
 
   test('is empty for a month without expenses', async () => {
-    assert.deepEqual((await list('2020-02')).json(), { month: '2020-02', totalCents: 0, expenses: [] });
+    assert.deepEqual((await list('2020-02')).json(), { month: '2020-02', totalCents: 0, totals: { PEN: 0, USD: 0 }, expenses: [] });
   });
 
   test('orders by day, then creation time, then ID', async () => {
@@ -424,6 +425,81 @@ describe('deletion', () => {
       assert.deepEqual(await Promise.all([deletion, creation]), [204, 410]);
     } finally {
       holder.release();
+    }
+  });
+});
+
+describe('currencies', () => {
+  const fields = { amountCents: 1250, description: 'Menú del día', spentOn: '2026-12-15' };
+  const currencies = async () => (await rows()).map((row) => row.currency);
+
+  test('creates and lists an expense in each currency, in PEN when it is left out', async () => {
+    for (const [sent, stored] of [['PEN', 'PEN'], ['USD', 'USD'], [undefined, 'PEN']]) {
+      const body = expense({ currency: sent });
+      const response = await create(body);
+      assert.equal(response.statusCode, 201);
+      assert.equal(response.json().currency, stored);
+      const listed = (await list('2026-12')).json().expenses as { id: string; currency: string }[];
+      assert.equal(listed.find(({ id }) => id === body.id)!.currency, stored);
+    }
+  });
+
+  test('compares the currency when a creation is repeated', async () => {
+    const usd = expense({ currency: 'USD' });
+    await create(usd);
+    assert.equal((await create(usd)).statusCode, 200);
+    assert.equal((await create({ ...usd, currency: 'PEN' })).statusCode, 409);
+    // Left out, a creation means PEN.
+    assert.equal((await create({ ...usd, currency: undefined })).statusCode, 409);
+
+    const soles = expense();
+    await create(soles);
+    assert.equal((await create({ ...soles, currency: 'PEN' })).statusCode, 200);
+    assert.equal((await create({ ...soles, currency: 'USD' })).statusCode, 409);
+    assert.deepEqual((await currencies()).sort(), ['PEN', 'USD']);
+  });
+
+  test('changes the currency in an update, and keeps it when it is left out', async () => {
+    const body = expense({ currency: 'USD' });
+    await create(body);
+    const kept = await update(body.id, { ...fields, amountCents: 1 });
+    assert.equal(kept.json().currency, 'USD');
+    assert.equal((await update(body.id, { ...fields, currency: 'PEN' })).json().currency, 'PEN');
+    assert.equal((await update(body.id, fields)).json().currency, 'PEN');
+    assert.equal((await update(body.id, { ...fields, currency: 'USD' })).json().currency, 'USD');
+    assert.deepEqual(await currencies(), ['USD']);
+  });
+
+  test('rejects other values without converting types', async () => {
+    const body = expense({ currency: 'USD' });
+    await create(body);
+    const before = await rows();
+    for (const currency of ['EUR', 'usd', ' USD', 'US$', '', null, 1, true, ['USD'], { code: 'USD' }]) {
+      const label = JSON.stringify(currency);
+      assert.equal((await create(expense({ currency }))).statusCode, 400, label);
+      assert.equal((await update(body.id, { ...fields, currency })).statusCode, 400, label);
+    }
+    assert.deepEqual(await rows(), before);
+  });
+
+  test('totals each currency apart, and keeps totalCents as the PEN total', async () => {
+    const add = (spentOn: string, amountCents: number, currency: string) =>
+      create(expense({ spentOn, amountCents, currency }));
+    await add('2026-10-01', 100, 'PEN');
+    await add('2026-11-01', 200, 'USD');
+    await add('2026-11-02', 300, 'USD');
+    await add('2026-12-01', 400, 'PEN');
+    await add('2026-12-02', 500, 'USD');
+    await add('2026-12-03', 99_999_999, 'USD');
+
+    for (const [month, PEN, USD] of [
+      ['2026-10', 100, 0],
+      ['2026-11', 0, 500],
+      ['2026-12', 400, 100_000_499],
+    ] as const) {
+      const body = (await list(month)).json();
+      assert.deepEqual(body.totals, { PEN, USD }, month);
+      assert.equal(body.totalCents, PEN, month);
     }
   });
 });

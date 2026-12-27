@@ -5,11 +5,11 @@ import { test } from 'node:test';
 import { describeDeleteFailure, describeSaveFailure, isUnchanged } from '../src/features/expenses/failures';
 import { createRequestTracker } from '../src/features/expenses/requestTracker';
 
-const values = { amountCents: 100, description: 'Café', spentOn: '2026-12-26' };
+const values = { amountCents: 100, currency: 'PEN' as const, description: 'Café', spentOn: '2026-12-26' };
 
 test('notices any changed field', () => {
   assert.equal(isUnchanged(values, { ...values }), true);
-  for (const change of [{ amountCents: 101 }, { description: 'Té' }, { spentOn: '2027-01-26' }]) {
+  for (const change of [{ amountCents: 101 }, { currency: 'USD' as const }, { description: 'Té' }, { spentOn: '2027-01-26' }]) {
     assert.equal(isUnchanged(values, { ...values, ...change }), false);
   }
 });

@@ -1,21 +1,22 @@
-import type { UpdateExpenseRequest } from '@expenses/contracts';
+import type { Currency, UpdateExpenseRequest } from '@expenses/contracts';
 import { type ReactNode, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance } from 'react-native';
 
 import { FormDialog } from '../../ui/FormDialog';
 import { TextField } from '../../ui/TextField';
-import { fonts, fontSizes } from '../../ui/tokens';
+import { fonts, fontSizes, spacing } from '../../ui/tokens';
 import { CategoryField } from './CategoryField';
+import { CurrencyChoice } from './CurrencyChoice';
 import { DateField } from './DateField';
 import { fromDateString, toDateString } from './dates';
-import { amountText, parseAmount } from './money';
+import { amountText, CURRENCY_SYMBOLS, parseAmount } from './money';
 
 const MAX_DESCRIPTION_LENGTH = 200;
 
 type Errors = { amount?: string; description?: string; date?: string };
 
-/** The form always says which category, or null for none. */
-export type ExpenseValues = UpdateExpenseRequest & { categoryId: string | null };
+/** The form always says the currency, and which category or null for none. */
+export type ExpenseValues = UpdateExpenseRequest & { currency: Currency; categoryId: string | null };
 
 type ExpenseFormProps = {
   title: string;
@@ -31,6 +32,8 @@ type ExpenseFormProps = {
 
 export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children }: ExpenseFormProps) {
   const [amount, setAmount] = useState(() => (initial ? amountText(initial.amountCents) : ''));
+  // New expenses always start in soles.
+  const [currency, setCurrency] = useState<Currency>(initial?.currency ?? 'PEN');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [date, setDate] = useState(() => initial?.spentOn ?? toDateString(new Date()));
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? null);
@@ -39,7 +42,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
   const descriptionInput = useRef<TextInputInstance>(null);
 
   function submit() {
-    const parsed = parseAmount(amount);
+    const parsed = parseAmount(amount, currency);
     const text = description.trim();
     const found: Errors = {
       amount: 'error' in parsed ? parsed.error : undefined,
@@ -52,14 +55,21 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
     };
     setErrors(found);
     if (!('cents' in parsed) || found.description || found.date) return;
-    onSubmit({ amountCents: parsed.cents, description: text, spentOn: date, categoryId });
+    onSubmit({ amountCents: parsed.cents, currency, description: text, spentOn: date, categoryId });
+  }
+
+  function changeCurrency(next: Currency) {
+    setCurrency(next);
+    // An amount error may name the currency.
+    const parsed = parseAmount(amount, next);
+    setErrors((current) => ({ ...current, amount: current.amount && 'error' in parsed ? parsed.error : undefined }));
   }
 
   return (
     <FormDialog title={title} busy={busy} onClose={onClose} initialFocus={amountInput}>
       <TextField
         ref={amountInput}
-        label="Monto (S/)"
+        label={`Monto (${CURRENCY_SYMBOLS[currency]})`}
         error={errors.amount}
         value={amount}
         onChangeText={(value) => {
@@ -74,6 +84,7 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
         submitBehavior="submit"
         onSubmitEditing={() => descriptionInput.current?.focus()}
         inputStyle={styles.amount}
+        trailing={<CurrencyChoice value={currency} onChange={changeCurrency} onSubmit={submit} />}
       />
       <TextField
         ref={descriptionInput}
@@ -111,5 +122,13 @@ export function ExpenseForm({ title, initial, busy, onClose, onSubmit, children 
 }
 
 const styles = StyleSheet.create({
-  amount: { fontFamily: fonts.heading, fontSize: fontSizes.title, minHeight: 64, fontVariant: ['tabular-nums'] },
+  amount: {
+    fontFamily: fonts.heading,
+    fontSize: fontSizes.title,
+    minHeight: 64,
+    fontVariant: ['tabular-nums'],
+    // Leaves room for long amounts next to the currency, down to narrow phones.
+    paddingLeft: spacing.sm,
+    paddingRight: 0,
+  },
 });

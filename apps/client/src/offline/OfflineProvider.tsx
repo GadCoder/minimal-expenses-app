@@ -1,4 +1,4 @@
-import type { CreateExpenseRequest, Expense } from '@expenses/contracts';
+import type { Expense } from '@expenses/contracts';
 import * as Network from 'expo-network';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -9,7 +9,7 @@ import { openDatabase } from './database';
 import { OfflineContext } from './offlineContext';
 import { openPendingStore, type PendingStore } from './store';
 import { createSyncRunner } from './sync';
-import type { PendingExpense } from './types';
+import type { LocalExpense, PendingExpense } from './types';
 
 let opened: Promise<PendingStore> | null = null;
 
@@ -60,11 +60,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status !== 'signedIn') return;
-    void runner.start(({ id, amountCents, description, spentOn, categoryId }) =>
+    void runner.start(({ id, amountCents, currency, description, spentOn, categoryId }) =>
       authorized((token) => {
         // The session is ending. Without a status, the expense just stays pending.
         if (!token) throw new Error('No session');
-        return createExpense({ id, amountCents, description, spentOn, categoryId }, token);
+        return createExpense({ id, amountCents, currency, description, spentOn, categoryId }, token);
       }),
     );
     return () => runner.stop();
@@ -121,7 +121,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         expenses,
         readFailed,
         reconnections,
-        add: (expense: CreateExpenseRequest) =>
+        add: (expense: LocalExpense) =>
           write((store) =>
             store.add({ ...expense, categoryId: expense.categoryId ?? null, createdAt: new Date().toISOString() }),
           ),

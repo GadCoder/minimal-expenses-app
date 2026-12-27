@@ -11,6 +11,7 @@ import { nodeDatabase } from './support';
 const expense = {
   id: '11111111-1111-4111-8111-111111111111',
   amountCents: 1800,
+  currency: 'PEN' as const,
   description: "Café '; DROP TABLE pending_expenses; --",
   spentOn: '2026-12-26',
   categoryId: null,
@@ -34,7 +35,7 @@ test('keeps expenses across restarts, oldest first', async () => {
       { ...other, status: 'pending', rejection: null },
       { ...expense, status: 'pending', rejection: null },
     ]);
-    assert.deepEqual(await second.all('PRAGMA user_version', []), [{ user_version: 2 }]);
+    assert.deepEqual(await second.all('PRAGMA user_version', []), [{ user_version: 3 }]);
     second.close();
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -43,7 +44,7 @@ test('keeps expenses across restarts, oldest first', async () => {
 
 test('refuses a database from a newer version', async () => {
   const database = nodeDatabase();
-  await database.exec('PRAGMA user_version = 3');
+  await database.exec('PRAGMA user_version = 4');
   await assert.rejects(openPendingStore(database));
 });
 
@@ -94,7 +95,7 @@ test('revises only rejected expenses', async () => {
   assert.deepEqual(await store.list(), [{ ...expense, amountCents: 1, status: 'rejected', rejection: 'conflict' }]);
 });
 
-test('keeps expenses pending from the previous version, without a category', async () => {
+test('keeps expenses pending from the first version, without a category and in soles', async () => {
   const database = nodeDatabase();
   // The schema of version 1.
   await database.exec(`CREATE TABLE pending_expenses (
@@ -155,4 +156,61 @@ test('stores the category, and protects a change of it', async () => {
   await store.reject(home, 'conflict');
   await store.revise(none);
   assert.equal(await stored(), null);
+});
+
+test('keeps expenses pending from the previous version in soles', async () => {
+  const database = nodeDatabase();
+  // The schema of version 2.
+  await database.exec(`CREATE TABLE pending_expenses (
+    id TEXT PRIMARY KEY NOT NULL, amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    description TEXT NOT NULL, spent_on TEXT NOT NULL, created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
+    rejection TEXT CHECK (rejection IN ('invalid', 'conflict')),
+    CHECK ((status = 'rejected') = (rejection IS NOT NULL))
+  ) STRICT;
+  ALTER TABLE pending_expenses ADD COLUMN category_id TEXT;
+  CREATE TABLE category_cache (id INTEGER PRIMARY KEY CHECK (id = 1), categories TEXT NOT NULL) STRICT;
+  PRAGMA user_version = 2;`);
+  await database.run(
+    `INSERT INTO pending_expenses (id, amount_cents, description, spent_on, category_id, created_at, status, rejection)
+     VALUES (?, ?, ?, ?, ?, ?, 'rejected', 'conflict')`,
+    [expense.id, expense.amountCents, expense.description, expense.spentOn, 'food', expense.createdAt],
+  );
+  await database.run('INSERT INTO category_cache (id, categories) VALUES (1, ?)', ['[]']);
+
+  const store = await openPendingStore(database);
+  const kept = { ...expense, categoryId: 'food' };
+  assert.deepEqual(await store.list(), [{ ...kept, status: 'rejected', rejection: 'conflict' }]);
+  assert.deepEqual(await store.readCategories(), []);
+  await store.confirm(kept);
+  assert.deepEqual(await store.list(), []);
+});
+
+test('stores the currency, and protects a change of only it', async () => {
+  const store = await openPendingStore(nodeDatabase());
+  const soles = expense;
+  const usd = { ...expense, currency: 'USD' as const };
+  const stored = async () => (await store.get(expense.id))?.currency;
+
+  // Answers about the other currency neither remove nor reject the row.
+  for (const [current, sent] of [[usd, soles], [soles, usd]] as const) {
+    await store.add(current);
+    await store.confirm(sent);
+    await store.reject(sent, 'invalid');
+    assert.equal((await store.get(expense.id))!.status, 'pending');
+    assert.equal(await stored(), current.currency);
+  }
+
+  await store.add(soles);
+  await store.add(usd);
+  assert.equal(await stored(), 'USD');
+  await store.correct(soles);
+  assert.equal(await stored(), 'PEN');
+  await store.reject(soles, 'conflict');
+  await store.revise(usd);
+  assert.equal(await stored(), 'USD');
+  await store.confirm(soles);
+  assert.equal(await stored(), 'USD');
+  await store.confirm(usd);
+  assert.equal(await stored(), undefined);
 });

@@ -90,7 +90,7 @@ export function EditExpense({ expense, onClose, onDone }: EditExpenseProps) {
             {confirming ? (
               <ConfirmDialog
                 title="¿Eliminar este gasto?"
-                message={`«${expense.description}» por ${formatAmount(expense.amountCents)}, del ${longDate(expense.spentOn)}. No se puede deshacer.`}
+                message={`«${expense.description}» por ${formatAmount(expense.amountCents, expense.currency)}, del ${longDate(expense.spentOn)}. No se puede deshacer.`}
                 confirmLabel="Eliminar"
                 onConfirm={() => {
                   setConfirming(false);

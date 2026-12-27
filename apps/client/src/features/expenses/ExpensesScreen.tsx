@@ -19,8 +19,8 @@ import { categoryName } from '../categories/options';
 import { AddExpense } from './AddExpense';
 import { EditExpense, type Outcome } from './EditExpense';
 import { dayLabel, monthName, monthOf, shiftMonth, toDateString } from './dates';
-import { formatAmount } from './money';
-import { type CategoryAmount, categorySummary, type MonthRow, type MonthView, monthView } from './monthView';
+import { CURRENCY_NAMES, formatAmount } from './money';
+import { categorySummaries, type MonthRow, type MonthView, monthView } from './monthView';
 import { ReviewExpense } from './ReviewExpense';
 import { useMonthExpenses } from './useMonthExpenses';
 
@@ -91,7 +91,7 @@ export function ExpensesScreen() {
   useEffect(() => {
     void reloadCategories();
   }, [data, reloadCategories]);
-  const summary = categorySummary(data?.expenses ?? [], categories);
+  const summaries = categorySummaries(data?.expenses ?? [], categories);
   const hasRows = view.days.length > 0;
   // "Nothing here" is only true once both the API and the device have answered.
   const empty = data !== undefined && !hasRows && (!offline || offline.expenses !== null);
@@ -173,7 +173,7 @@ export function ExpensesScreen() {
           ) : data || hasRows ? (
             <MonthList
               view={view}
-              summary={summary}
+              summaries={summaries}
               categoryOf={(id) => categoryName(categories, id)}
               onEdit={setEditing}
               onReview={setReviewing}
@@ -215,18 +215,18 @@ const STATUSES = {
 
 type MonthListProps = {
   view: MonthView;
-  summary: CategoryAmount[];
+  summaries: ReturnType<typeof categorySummaries>;
   categoryOf: (id: string | null) => string | undefined;
   onEdit: (row: MonthRow) => void;
   onReview: (id: string) => void;
 };
 
-function MonthList({ view, summary, categoryOf, onEdit, onReview }: MonthListProps) {
+function MonthList({ view, summaries, categoryOf, onEdit, onReview }: MonthListProps) {
   const today = toDateString(new Date());
-  const { days, totalCents, pendingCount, pendingCents } = view;
+  const { days, totals, pending } = view;
   const row = (item: MonthRow) => {
-    const { key, id, description, amountCents, local } = item;
-    const amount = formatAmount(amountCents);
+    const { key, id, description, amountCents, currency, local } = item;
+    const amount = formatAmount(amountCents, currency);
     const category = categoryOf(item.categoryId);
     const spoken = [description, amount, category].filter(Boolean).join(', ');
     const status = local && STATUSES[local];
@@ -247,32 +247,44 @@ function MonthList({ view, summary, categoryOf, onEdit, onReview }: MonthListPro
 
   return (
     <>
-      {totalCents !== undefined || pendingCount > 0 ? (
+      {totals || pending.length > 0 ? (
         <View>
           {/* Without the synchronized expenses there is no total to show. */}
-          {totalCents !== undefined ? (
+          {totals ? (
             <>
               <Text style={textStyles.secondary}>Total</Text>
-              <Text style={[textStyles.title, styles.total]}>{formatAmount(totalCents)}</Text>
+              {/* Side by side while they fit, never added together. */}
+              <View style={styles.totals}>
+                {totals.map(({ currency, cents }) => (
+                  <Text key={currency} style={[textStyles.title, styles.total]}>
+                    {formatAmount(cents, currency)}
+                  </Text>
+                ))}
+              </View>
             </>
           ) : null}
-          {pendingCount > 0 ? (
-            <Text style={textStyles.secondary}>
-              {`${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ${formatAmount(pendingCents)}`}
+          {pending.map(({ currency, count, cents }) => (
+            <Text key={currency} style={textStyles.secondary}>
+              {`${count} ${count === 1 ? 'pendiente' : 'pendientes'} · ${formatAmount(cents, currency)}`}
             </Text>
-          ) : null}
-          {summary.length > 0 ? (
-            <View role="list" aria-label="Total por categoría" style={styles.summary}>
-              {summary.map((item) => (
+          ))}
+          {summaries.map(({ currency, items }, index) => (
+            <View
+              key={currency}
+              role="list"
+              aria-label={`Total por categoría en ${CURRENCY_NAMES[currency]}`}
+              style={[styles.summary, index > 0 && styles.nextSummary]}
+            >
+              {items.map((item) => (
                 <View key={item.id ?? ''} role="listitem" style={styles.summaryItem}>
                   <Text style={textStyles.secondary}>
                     {`${item.name} `}
-                    <Text style={styles.summaryAmount}>{formatAmount(item.cents)}</Text>
+                    <Text style={styles.summaryAmount}>{formatAmount(item.cents, currency)}</Text>
                   </Text>
                 </View>
               ))}
             </View>
-          ) : null}
+          ))}
         </View>
       ) : null}
       {days.map(({ day, rows }) => (
@@ -313,8 +325,11 @@ const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   monthBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   month: { flex: 1, textAlign: 'center' },
+  totals: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg },
   total: { fontVariant: ['tabular-nums'] },
   summary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs, paddingTop: spacing.sm },
+  // The other currency's categories.
+  nextSummary: { marginTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.divider },
   summaryItem: { maxWidth: '100%' },
   summaryAmount: { fontFamily: fonts.heading, color: colors.text, fontVariant: ['tabular-nums'] },
   day: { fontFamily: fonts.semibold, paddingTop: spacing.sm, paddingBottom: spacing.xs },

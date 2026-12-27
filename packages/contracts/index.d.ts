@@ -22,9 +22,14 @@ export type ErrorResponse = {
   message: string;
 };
 
-/** The fields the owner chooses. An update replaces all of them. */
+export type Currency = 'PEN' | 'USD';
+
+/** The fields the owner chooses. An update replaces all of them, except those it may leave out. */
 export type UpdateExpenseRequest = {
+  /** In cents of the expense's currency. */
   amountCents: number;
+  /** Left out, a creation is in PEN and an update keeps the current one. */
+  currency?: Currency;
   description: string;
   /** A calendar day as YYYY-MM-DD. */
   spentOn: string;
@@ -42,7 +47,7 @@ export type CreateExpenseRequest = UpdateExpenseRequest & {
 
 export type Expense = CreateExpenseRequest & {
   categoryId: string | null;
-  currency: 'PEN';
+  currency: Currency;
   paymentMethod: 'cash';
   createdAt: string;
 };
@@ -50,7 +55,10 @@ export type Expense = CreateExpenseRequest & {
 export type MonthExpensesResponse = {
   /** YYYY-MM. */
   month: string;
+  /** The total of the expenses in PEN only, the same as `totals.PEN`. */
   totalCents: number;
+  /** The total of each currency among the listed expenses. They are never added together. */
+  totals: Record<Currency, number>;
   /** Newest day first, and newest creation first within a day. */
   expenses: Expense[];
 };

@@ -79,7 +79,7 @@ Subcategories, colors, icons, budgets, filters, and manual ordering are out of s
 
 ## 6. Expenses in US dollars
 
-Approved plan:
+Implemented. Approved plan:
 
 - **Choosing:** the expense form offers S/ and US$ next to the amount. New expenses start in soles, and the currency can be corrected later.
 - **Storing:** each expense keeps its original currency. Existing expenses stay in soles.
