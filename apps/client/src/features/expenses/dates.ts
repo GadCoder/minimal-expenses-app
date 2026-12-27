@@ -44,6 +44,13 @@ export function longDate(day: string): string {
   return `${date.getDate()} de ${MONTHS[date.getMonth()]} de ${date.getFullYear()}`;
 }
 
+/** "5 feb", with the year when it is not that of `from`. Years may have more than four digits. */
+export function shortDate(day: string, from: string): string {
+  const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+  const text = `${date} ${MONTHS[month - 1]!.slice(0, 3)}`;
+  return year === Number(from.split('-')[0]) ? text : `${text} ${year}`;
+}
+
 /** "Hoy", "Ayer", or "Jueves 24 de diciembre". */
 export function dayLabel(day: string, today: string): string {
   if (day === today) return 'Hoy';

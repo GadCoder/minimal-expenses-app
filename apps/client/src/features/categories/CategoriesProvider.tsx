@@ -4,9 +4,11 @@ import { createContext, type ReactNode, use, useEffect, useRef, useState } from 
 import { createCategory, deleteCategory, getCategories, renameCategory } from '../../api/categories';
 import { useOffline } from '../../offline/offlineContext';
 import { useSession } from '../access/SessionProvider';
-import { type CategoriesState, createCategoryList, INITIAL_CATEGORIES, withCategory, withDeleted } from './categoryList';
+import { createKeptList, INITIAL_STATE, type KeptState, withDeleted, withItem } from '../keptList';
 
-type Categories = CategoriesState & {
+type Categories = Omit<KeptState<Category>, 'items'> & {
+  /** Null until they are known. */
+  categories: Category[] | null;
   reload: () => Promise<void>;
   /** These reject with the request's error, and need a connection. */
   create: (name: string) => Promise<Category>;
@@ -22,9 +24,9 @@ export function CategoriesProvider({ children }: { children: ReactNode }) {
   const offline = useOffline();
   const latestOffline = useRef(offline);
   latestOffline.current = offline;
-  const [state, setState] = useState(INITIAL_CATEGORIES);
+  const [state, setState] = useState<KeptState<Category>>(INITIAL_STATE);
   const [list] = useState(() =>
-    createCategoryList({
+    createKeptList<Category>({
       download: () => authorized((token) => getCategories(token)),
       cache: offline
         ? {
@@ -43,10 +45,12 @@ export function CategoriesProvider({ children }: { children: ReactNode }) {
   return (
     <CategoriesContext
       value={{
-        ...state,
+        categories: state.items,
+        loading: state.loading,
+        failed: state.failed,
         reload: list.reload,
-        create: (name) => list.change(() => authorized((token) => createCategory(name, token)), withCategory),
-        rename: (id, name) => list.change(() => authorized((token) => renameCategory(id, name, token)), withCategory),
+        create: (name) => list.change(() => authorized((token) => createCategory(name, token)), withItem),
+        rename: (id, name) => list.change(() => authorized((token) => renameCategory(id, name, token)), withItem),
         remove: (id) =>
           list.change(
             () => authorized((token) => deleteCategory(id, token)),

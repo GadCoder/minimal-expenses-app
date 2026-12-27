@@ -60,11 +60,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status !== 'signedIn') return;
-    void runner.start(({ id, amountCents, currency, description, spentOn, categoryId }) =>
+    void runner.start(({ id, amountCents, currency, description, spentOn, categoryId, cardId }) =>
       authorized((token) => {
         // The session is ending. Without a status, the expense just stays pending.
         if (!token) throw new Error('No session');
-        return createExpense({ id, amountCents, currency, description, spentOn, categoryId }, token);
+        return createExpense({ id, amountCents, currency, description, spentOn, categoryId, cardId }, token);
       }),
     );
     return () => runner.stop();
@@ -123,7 +123,12 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         reconnections,
         add: (expense: LocalExpense) =>
           write((store) =>
-            store.add({ ...expense, categoryId: expense.categoryId ?? null, createdAt: new Date().toISOString() }),
+            store.add({
+              ...expense,
+              categoryId: expense.categoryId ?? null,
+              cardId: expense.cardId ?? null,
+              createdAt: new Date().toISOString(),
+            }),
           ),
         correct: (expense) => write((store) => store.correct(expense)),
         revise: (expense) => write((store) => store.revise(expense)),
@@ -133,6 +138,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         count: async () => (await (await openStore()).list()).length,
         readCategories: async () => (await openStore()).readCategories(),
         saveCategories: async (categories) => (await openStore()).saveCategories(categories),
+        readCards: async () => (await openStore()).readCards(),
+        saveCards: async (cards) => (await openStore()).saveCards(cards),
         hold: runner.hold,
         subscribeConfirmed,
         subscribeDeleted,

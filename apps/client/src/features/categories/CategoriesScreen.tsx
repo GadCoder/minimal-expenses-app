@@ -1,25 +1,22 @@
 import type { Category } from '@expenses/contracts';
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 
 import { ApiError } from '../../api/client';
+import { BackHeader } from '../../ui/BackHeader';
 import { Button } from '../../ui/Button';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { FormDialog } from '../../ui/FormDialog';
-import { IconButton } from '../../ui/IconButton';
 import { Notice } from '../../ui/Notice';
+import { RowAction } from '../../ui/RowAction';
 import { TextField } from '../../ui/TextField';
-import { colors, contentWidth, controlHeight, fonts, spacing, textStyles } from '../../ui/tokens';
+import { colors, contentWidth, spacing, textStyles } from '../../ui/tokens';
 import { useCategories } from './CategoriesProvider';
 import { describeNameFailure, describeRemoveFailure, nameError } from './failures';
 
 const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : null);
 const conflictOf = (error: unknown) => (error instanceof ApiError ? error.conflict : undefined);
-
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export function CategoriesScreen() {
   const { categories, loading, failed, reload, create, remove } = useCategories();
@@ -74,25 +71,7 @@ export function CategoriesScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={[styles.column, styles.header]}>
-        <IconButton label="Volver" onPress={goBack}>
-          <Svg
-            width={24}
-            height={24}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke={colors.text}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <Path d="M15 5l-7 7 7 7" />
-          </Svg>
-        </IconButton>
-        <Text accessibilityRole="header" style={[textStyles.heading, styles.fill]}>
-          Categorías
-        </Text>
-      </View>
+      <BackHeader title="Categorías" />
 
       <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled">
         <View style={[styles.column, styles.content]}>
@@ -177,30 +156,6 @@ export function CategoriesScreen() {
   );
 }
 
-type RowActionProps = {
-  label: string;
-  /** The category it acts on, for screen readers. */
-  name: string;
-  disabled: boolean;
-  destructive?: boolean;
-  onPress: () => void;
-};
-
-function RowAction({ label, name, disabled, destructive, onPress }: RowActionProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label} ${name}`}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
-    >
-      <Text style={[textStyles.secondary, styles.actionText, destructive && styles.destructive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function RenameCategory({ category, onClose }: { category: Category; onClose: () => void }) {
   const { rename } = useCategories();
   const [name, setName] = useState(category.name);
@@ -262,7 +217,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   fill: { flex: 1 },
   column: { width: '100%', maxWidth: contentWidth, alignSelf: 'center', paddingHorizontal: spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   content: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   loading: { paddingVertical: spacing.lg },
   empty: { textAlign: 'center', paddingVertical: spacing.lg },
@@ -276,8 +230,4 @@ const styles = StyleSheet.create({
   },
   // Long words must wrap instead of pushing the actions off the screen.
   name: { flex: 1, minWidth: 0 },
-  action: { minHeight: controlHeight, justifyContent: 'center', paddingHorizontal: spacing.sm },
-  pressed: { backgroundColor: colors.surfaceMuted },
-  actionText: { color: colors.accent, fontFamily: fonts.semibold },
-  destructive: { color: colors.error },
 });

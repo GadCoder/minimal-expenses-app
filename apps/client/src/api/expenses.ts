@@ -15,10 +15,10 @@ export async function createExpense(body: CreateExpenseRequest, token?: string):
 }
 
 export async function updateExpense(id: string, body: UpdateExpenseRequest, token?: string): Promise<Expense> {
-  const { amountCents, currency, description, spentOn, categoryId } = body;
+  const { amountCents, currency, description, spentOn, categoryId, cardId } = body;
   const response = (await apiRequest(`/expenses/${id}`, {
     method: 'PUT',
-    body: { amountCents, currency, description, spentOn, categoryId },
+    body: { amountCents, currency, description, spentOn, categoryId, cardId },
     token,
   })) as Partial<Expense>;
   if (response?.id !== id.toLowerCase()) throw new ApiError(null);

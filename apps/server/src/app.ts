@@ -7,6 +7,8 @@ import type { AppConfig } from './config.js';
 import { requireSession } from './modules/access/guard.js';
 import { accessRoutes } from './modules/access/routes.js';
 import { createSessionStore } from './modules/access/sessions.js';
+import { cardRoutes } from './modules/cards/routes.js';
+import { createCardStore } from './modules/cards/store.js';
 import { categoryRoutes } from './modules/categories/routes.js';
 import { createCategoryStore } from './modules/categories/store.js';
 import { expenseRoutes } from './modules/expenses/routes.js';
@@ -46,7 +48,9 @@ export async function buildApp({ database, config, logger = false }: AppOptions)
 
   const categories = createCategoryStore(database);
   await app.register(categoryRoutes, { categories, prefix: '/api/v1' });
-  await app.register(expenseRoutes, { expenses: createExpenseStore(database), categories, prefix: '/api/v1' });
+  const cards = createCardStore(database);
+  await app.register(cardRoutes, { cards, prefix: '/api/v1' });
+  await app.register(expenseRoutes, { expenses: createExpenseStore(database), categories, cards, prefix: '/api/v1' });
 
   return app;
 }

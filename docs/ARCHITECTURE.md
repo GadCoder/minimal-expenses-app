@@ -38,7 +38,7 @@ Android assigns each expense a stable ID before saving it. The API uses that ID 
 
 ## Editing and deleting
 
-An update replaces the amount, description, and date of an expense, and the last write wins. It replaces the currency only when the request names one, and the category only when the request names one or null, so a client that does not know about categories keeps it. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
+An update replaces the amount, description, and date of an expense, and the last write wins. It replaces the currency only when the request names one, and the category or card only when the request names one or null, so a client that does not know about them keeps them. A deletion removes the expense and keeps only its ID, including an ID the API has not received yet. Creating a deleted ID is refused, so a late retry cannot bring an expense back. Creation and deletion of the same ID take turns on a PostgreSQL advisory lock, which keeps this true when they arrive together.
 
 ## Currencies
 
@@ -49,6 +49,12 @@ An expense is in PEN or US dollars and stores its own amount in cents of that cu
 An expense has at most one category. Deleting a category only marks it, so its expenses keep it and clients can still name it. Names are unique regardless of case, including deleted ones, through a database index. Creating a deleted name restores that category. A creation accepts a deleted category, because a pending expense may have it, and compares the category when it is repeated.
 
 The API returns every category, active and deleted, in Spanish alphabetical order, and clients keep that order. The category summaries of a month, one for each currency, are computed on the client from the listed expenses, so they always match the totals. Android keeps the last downloaded list in SQLite, replaced in one statement. Web stores nothing.
+
+## Cards
+
+An expense is paid directly (`cash`, which covers cash, Yape and Plin) or with one of the owner's cards. The payment method is derived from whether it has a card, never taken from a request. A card stores a name, brand, optional last four digits, closing day and payment day; the full number is never accepted. Deleting a card only marks it, and a creation accepts a deleted card. Cards are created with an ID chosen by the client, like expenses, so a retry does not create a duplicate or bring a deleted card back. Android keeps the last downloaded list in SQLite, like categories.
+
+The payment date of a card purchase is computed on the server when the expense is read, so changing a card's days moves the dates of its purchases. The statement closes on the first closing day on or after the purchase, and is paid on the first payment day after that closing date. A day the month does not have becomes its last day. These are calendar days, without a time zone. A purchase counts in the month it was made.
 
 ## Access
 

@@ -23,4 +23,5 @@ export const isUnchanged = (saved: UpdateExpenseRequest, values: UpdateExpenseRe
   saved.currency === values.currency &&
   saved.description === values.description &&
   saved.spentOn === values.spentOn &&
-  (saved.categoryId ?? null) === (values.categoryId ?? null);
+  (saved.categoryId ?? null) === (values.categoryId ?? null) &&
+  (saved.cardId ?? null) === (values.cardId ?? null);

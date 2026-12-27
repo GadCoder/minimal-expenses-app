@@ -14,11 +14,13 @@ import { Notice } from '../../ui/Notice';
 import { colors, contentWidth, fonts, spacing, textStyles } from '../../ui/tokens';
 import { CatMascot } from '../access/CatMascot';
 import { useSession } from '../access/SessionProvider';
+import { useCards } from '../cards/CardsProvider';
+import { rowCard } from '../cards/options';
 import { useCategories } from '../categories/CategoriesProvider';
 import { categoryName } from '../categories/options';
 import { AddExpense } from './AddExpense';
 import { EditExpense, type Outcome } from './EditExpense';
-import { dayLabel, monthName, monthOf, shiftMonth, toDateString } from './dates';
+import { dayLabel, longDate, monthName, monthOf, shiftMonth, shortDate, toDateString } from './dates';
 import { CURRENCY_NAMES, formatAmount } from './money';
 import { categorySummaries, type MonthRow, type MonthView, monthView } from './monthView';
 import { ReviewExpense } from './ReviewExpense';
@@ -86,11 +88,13 @@ export function ExpensesScreen() {
 
   const { data, failed, loading } = state;
   const view = monthView(month, data, offline?.expenses ?? []);
-  // Every load of expenses may bring categories that changed on another device.
+  // Every load of expenses may bring categories and cards that changed on another device.
   const { categories, reload: reloadCategories } = useCategories();
+  const { cards, reload: reloadCards } = useCards();
   useEffect(() => {
     void reloadCategories();
-  }, [data, reloadCategories]);
+    void reloadCards();
+  }, [data, reloadCategories, reloadCards]);
   const summaries = categorySummaries(data?.expenses ?? [], categories);
   const hasRows = view.days.length > 0;
   // "Nothing here" is only true once both the API and the device have answered.
@@ -108,6 +112,7 @@ export function ExpensesScreen() {
           busy={signingOut}
           items={[
             { label: 'Categorías', onPress: () => router.push('/categories') },
+            { label: 'Tarjetas', onPress: () => router.push('/cards') },
             { label: 'Cerrar sesión', onPress: handleSignOut },
           ]}
         />
@@ -175,6 +180,7 @@ export function ExpensesScreen() {
               view={view}
               summaries={summaries}
               categoryOf={(id) => categoryName(categories, id)}
+              cardOf={(id) => rowCard(cards, id)}
               onEdit={setEditing}
               onReview={setReviewing}
             />
@@ -217,24 +223,31 @@ type MonthListProps = {
   view: MonthView;
   summaries: ReturnType<typeof categorySummaries>;
   categoryOf: (id: string | null) => string | undefined;
+  cardOf: (id: string) => ReturnType<typeof rowCard>;
   onEdit: (row: MonthRow) => void;
   onReview: (id: string) => void;
 };
 
-function MonthList({ view, summaries, categoryOf, onEdit, onReview }: MonthListProps) {
+function MonthList({ view, summaries, categoryOf, cardOf, onEdit, onReview }: MonthListProps) {
   const today = toDateString(new Date());
   const { days, totals, pending } = view;
   const row = (item: MonthRow) => {
     const { key, id, description, amountCents, currency, local } = item;
     const amount = formatAmount(amountCents, currency);
     const category = categoryOf(item.categoryId);
-    const spoken = [description, amount, category].filter(Boolean).join(', ');
+    const card = item.cardId ? cardOf(item.cardId) : undefined;
+    const { paymentDate } = item;
+    const due = paymentDate ? `Se paga el ${shortDate(paymentDate, item.spentOn)}` : undefined;
+    const spoken = [description, amount, category, card?.spokenLabel, paymentDate && `se paga el ${longDate(paymentDate)}`]
+      .filter(Boolean)
+      .join(', ');
     const status = local && STATUSES[local];
     return (
       <ExpenseRow
         key={key}
         description={description}
         category={category}
+        payment={card && { brand: card.brand, label: card.label, due }}
         amount={amount}
         status={status}
         accessibilityLabel={

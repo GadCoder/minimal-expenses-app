@@ -9,11 +9,12 @@ const CSS = `
 .choice { position: relative; display: flex; max-width: 100%; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice span {
-  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: ${spacing.sm}px;
   min-height: ${controlHeight}px; min-width: 0;
   padding: ${spacing.xs}px ${spacing.md}px; border: 1px solid ${colors.border}; border-radius: ${radius}px;
   overflow-wrap: anywhere; color: ${colors.text}; font-family: ${fonts.regular}; font-size: ${fontSizes.body}px;
 }
+.choice svg { flex-shrink: 0; }
 .choice input:checked + span {
   border-color: ${colors.accent}; box-shadow: 0 0 0 1px ${colors.accent}; background: ${colors.accentSoft};
   color: ${colors.accent}; font-family: ${fonts.semibold};
@@ -57,7 +58,10 @@ export function Choices<T extends string | null>({
                 onSubmit();
               }}
             />
-            <span>{option.label}</span>
+            <span>
+              {option.icon}
+              {option.label}
+            </span>
           </label>
         ))}
       </div>

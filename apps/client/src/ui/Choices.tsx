@@ -25,7 +25,8 @@ export function Choices<T extends string | null>({ label, options, value, onChan
               checked && (segmented ? styles.checkedSegment : styles.checked),
             ]}
           >
-            <Text style={[textStyles.body, checked && styles.checkedText]}>{option.label}</Text>
+            {option.icon}
+            <Text style={[textStyles.body, styles.text, checked && styles.checkedText]}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -40,7 +41,10 @@ const styles = StyleSheet.create({
   option: {
     maxWidth: '100%',
     minHeight: controlHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -63,5 +67,7 @@ const styles = StyleSheet.create({
     borderRadius: radius,
   },
   checkedSegment: { backgroundColor: colors.background, boxShadow: ring },
+  // Long labels wrap beside the icon.
+  text: { flexShrink: 1 },
   checkedText: { color: colors.accent, fontFamily: fonts.semibold },
 });

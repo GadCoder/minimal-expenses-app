@@ -38,6 +38,11 @@ export type UpdateExpenseRequest = {
    * the current one.
    */
   categoryId?: string | null;
+  /**
+   * The card that paid the expense, or null for a direct payment. Left out, a creation has none
+   * and an update keeps the current one.
+   */
+  cardId?: string | null;
 };
 
 export type CreateExpenseRequest = UpdateExpenseRequest & {
@@ -48,7 +53,11 @@ export type CreateExpenseRequest = UpdateExpenseRequest & {
 export type Expense = CreateExpenseRequest & {
   categoryId: string | null;
   currency: Currency;
-  paymentMethod: 'cash';
+  cardId: string | null;
+  /** `card` when there is a card, and `cash` for every direct payment. */
+  paymentMethod: 'cash' | 'card';
+  /** The day a card purchase is paid, from the card's current days. Null for direct payments. */
+  paymentDate: string | null;
   createdAt: string;
 };
 
@@ -83,4 +92,33 @@ export type CategoryRequest = {
 /** A 409 from a category route. `conflict` says what kind of category has the name. */
 export type CategoryConflictResponse = ErrorResponse & {
   conflict: 'active' | 'deleted';
+};
+
+export type CardBrand = 'visa' | 'mastercard' | 'amex' | 'diners' | 'other';
+
+/** What the owner chooses. The full card number is never asked for. An update replaces them all. */
+export type CardFields = {
+  name: string;
+  brand: CardBrand;
+  /** Exactly four digits, or null. Left out means null. */
+  lastFour?: string | null;
+  /** A day of the month, 1 to 31. In shorter months it means their last day. */
+  closingDay: number;
+  paymentDay: number;
+};
+
+export type CreateCardRequest = CardFields & {
+  /** A UUID chosen by the client, so a repeated request creates one card. */
+  id: string;
+};
+
+export type Card = CreateCardRequest & {
+  lastFour: string | null;
+  /** Deleted cards are not offered, but their expenses keep them. */
+  deleted: boolean;
+};
+
+export type CardsResponse = {
+  /** Active and deleted ones, in alphabetical order. */
+  cards: Card[];
 };

@@ -1,8 +1,12 @@
+import type { ReactNode } from 'react';
+
 export type Choice<T> = {
   value: T;
   label: string;
   /** For screen readers, when the label alone is not clear. */
   spokenLabel?: string;
+  /** Shown before the label. Decorative. */
+  icon?: ReactNode;
 };
 
 export type ChoicesProps<T> = {
